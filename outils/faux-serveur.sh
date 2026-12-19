@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Faux serveur tiré du contrat (partie de [verifier-contrat]) : Prism, en arrière-plan, sur 127.0.0.1.
 #
-#   outils/faux-serveur.sh lancer <module> [--port <p>] [--contrats <dossier>]   (défaut port 4010 ; ex. module : essai)
+#   outils/faux-serveur.sh lancer <module> [--port <p>] [--contrats <dossier>]   (défaut port 4010 ; ex. module : commun)
 #   outils/faux-serveur.sh arreter <module>
 #
 # Le contrat est regroupé (Redocly) puis servi sous /api/v1 comme le vrai serveur. Code 0 quand il répond.
