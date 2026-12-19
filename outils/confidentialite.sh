@@ -67,15 +67,16 @@ for depot in "${depots[@]}"; do
   info "$nomd"
   # 1. Gitleaks : historique, puis arbre de travail.
   if git -C "$depot" rev-parse -q --verify HEAD >/dev/null; then
-    rapport="$(docker run --rm -u "$(id -u):$(id -g)" -v "$depot:/r:ro" "$IMG_GITLEAKS" git /r --no-banner --redact \
+    rapport="$(docker run --rm -u "$(id -u):$(id -g)" -v "$depot:/r:ro" "$IMG_GITLEAKS" git /r -i /r --no-banner --redact \
       --report-format json --report-path /dev/stdout --exit-code 0 2>/dev/null || echo '[]')"
     while IFS= read -r t; do [[ -n "$t" ]] && trouve "$nomd : historique : $t"; done < <(lire_gitleaks commit <<<"$rapport")
   fi
   liste="$(mktemp)"; git -C "$depot" ls-files -z --cached --others --exclude-standard > "$liste"
+  # Faux positifs relus : .gitleaksignore à la racine du dépôt (empreintes Gitleaks, chacune avec sa raison), lu par -i.
   # Arbre de travail : copie des seuls fichiers à publier (suivis et nouveaux non ignorés), analysée par Gitleaks.
   copie="$(mktemp -d)"
   (cd "$depot" && xargs -0 -r -a "$liste" cp --parents -t "$copie" -- 2>/dev/null || true)
-  rapport="$(docker run --rm -u "$(id -u):$(id -g)" -v "$copie:/r:ro" "$IMG_GITLEAKS" dir /r --no-banner --redact \
+  rapport="$(docker run --rm -u "$(id -u):$(id -g)" -v "$copie:/r:ro" "$IMG_GITLEAKS" dir /r -i /r --no-banner --redact \
     --report-format json --report-path /dev/stdout --exit-code 0 2>/dev/null || echo '[]')"
   rm -rf "$copie"
   while IFS= read -r t; do [[ -n "$t" ]] && trouve "$nomd : fichier : ${t#/r/}"; done < <(lire_gitleaks <<<"$rapport")
