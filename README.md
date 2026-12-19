@@ -6,7 +6,7 @@ La pile Hangar en local (X-005) et les outils du projet. Prérequis sur le poste
 ## Installer
 
 ```sh
-git clone ssh://git@git.espix.net:2222/civadis/hangar/hangar-deploiement.git
+git clone -b main ssh://git@git.espix.net:2222/civadis/hangar/hangar-deploiement.git
 cd hangar-deploiement
 outils/installer.sh
 ```

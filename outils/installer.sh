@@ -42,7 +42,7 @@ for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do
   nom="$(basename "$dir")"
   if [[ ! -d "$dir" ]]; then
     info "clonage de $nom"
-    timeout 300 git clone -q "$HANGAR_GIT_BASE/$nom.git" "$dir" || echec "clonage de $nom impossible"
+    timeout 300 git clone -q --recurse-submodules -b main "$HANGAR_GIT_BASE/$nom.git" "$dir" || echec "clonage de $nom impossible"
   elif ((MAJ)) && [[ -d "$dir/.git" ]]; then
     branche="$(git -C "$dir" branch --show-current)"
     if [[ "$branche" == main && -z "$(git -C "$dir" status --porcelain)" ]]; then
