@@ -104,7 +104,7 @@ services:
       retries: 20
 
   minio:
-    # minio/minio n'est plus publié sur Docker Hub ; image Bitnami gelée (doute signalé, OUTILS.md).
+    # minio/minio n'est plus publié sur Docker Hub : image Bitnami gelée, la même partout (D-015).
     image: bitnamilegacy/minio:2025.4.22
     restart: unless-stopped
     environment:

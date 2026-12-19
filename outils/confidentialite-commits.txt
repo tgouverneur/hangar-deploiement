@@ -1,0 +1,4 @@
+# Commits exemptés du contrôle des valeurs secrètes par défaut de nexus-public ([confidentialite]).
+# Une empreinte COMPLÈTE (40 caractères) par ligne, suivie du dépôt et de la raison. Toute autre occurrence reste refusée.
+# Ajouter une ligne demande une décision (DECISIONS.md) : l'historique publié n'est pas réécrit.
+fa920e62fe301f15dcf6d43180690836f7523ae2 hangar-analysis D-016 : valeur par défaut du chiffrement MyBatis de nexus-public (publique dans son code source), masquée dans l'arbre depuis le commit suivant
