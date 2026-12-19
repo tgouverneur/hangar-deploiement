@@ -75,8 +75,11 @@ services:
     restart: unless-stopped
     # Les noms des instances sont résolus au démarrage de nginx (repartiteur/nginx.conf) : elles doivent exister.
     depends_on: [backend-1, backend-2, frontend-1, frontend-2]
+    # Le dossier, pas le fichier : un fichier monté seul garde son ancienne version quand git le remplace (git pull),
+    # et le répartiteur ne voyait jamais une configuration mise à jour, même rechargé.
+    command: ["nginx", "-c", "/etc/nginx/repartiteur/nginx.conf", "-g", "daemon off;"]
     volumes:
-      - ./repartiteur/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./repartiteur:/etc/nginx/repartiteur:ro
     ports:
       - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_HTTP:-8080}:8080"
       - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_DOCKER_DEBUT:-18000}-${HANGAR_PORT_DOCKER_FIN:-18099}:18000-18099"

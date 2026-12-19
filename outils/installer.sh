@@ -80,6 +80,6 @@ if ! compose up -d --remove-orphans --wait --wait-timeout "$ATTENTE"; then
   echec "la pile $p n'a pas démarré en ${ATTENTE}s (voir : docker compose -p $p logs <service>)"
 fi
 # Le répartiteur résout les noms des instances à son démarrage : rechargé pour suivre celles qui viennent d'être recréées.
-compose exec -T repartiteur nginx -s reload >/dev/null 2>&1 || echec "rechargement du répartiteur en échec"
+compose exec -T repartiteur nginx -c /etc/nginx/repartiteur/nginx.conf -s reload >/dev/null 2>&1 || echec "rechargement du répartiteur en échec"
 "$OUTILS/sante.sh" --attente 60 || echec "pile lancée mais pas en bonne santé"
 ok "Hangar tourne : http://localhost:$(valeur_env HANGAR_PORT_HTTP 8080)/ (pile $p)"
