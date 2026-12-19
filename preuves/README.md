@@ -6,4 +6,5 @@ Rejouées par `outils/rejouer-preuves.sh` contre la pile (`--base` pour une autr
 vérifie le résultat dans `[Asserts]` ; une preuve sans assertion est refusée. Une preuve est rejouable : elle crée ses propres
 données (titres uniques, `{{newUuid}}`) et ne dépend pas de l'ordre.
 
-Écrites par le vérificateur (12-verification). `F-ESSAI-001` est la fonction factice du socle ; elle est retirée avec elle.
+Écrites par le vérificateur (12-verification). La preuve de la fonction factice du socle (`F-ESSAI-001`) est retirée avec
+elle ; les preuves de la session (`F-COQUILLE-004`, `-005`, `-013`) l'ont remplacée à la passe 2 du socle.

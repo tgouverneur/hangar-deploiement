@@ -4,7 +4,9 @@
 # serveur (node:22, réponse après 800 ms) :
 #   - des lectures (GET) et des envois (POST) partent sans arrêt, en parallèle, pendant que backend-1 est tué (docker kill) ;
 #   - toute lecture aboutit (200) : celles qui étaient en cours sur backend-1 sont rejouées par le répartiteur sur
-#     backend-2 (au moins une doit l'être, sinon l'essai n'a rien prouvé) ;
+#     backend-2 (au moins une doit l'être, sinon l'essai n'a rien prouvé) ; la charge dure encore 13 s après l'arrêt,
+#     au-delà de fail_timeout et du délai du DNS, pour que les requêtes parties APRÈS l'arrêt, quand le répartiteur
+#     réessaie l'instance tuée, soient aussi contrôlées (le 504 de la vérification du socle venait de là) ;
 #   - un envoi n'est JAMAIS rejoué sur l'autre instance (D-009) ; un envoi en cours sur l'instance tuée peut échouer (D-017) ;
 #   - après l'arrêt, tout est servi par backend-2.
 # Tout ce qui est lancé est supprimé en sortant. HANGAR_ESSAI_ARRET=0 saute l'essai dynamique.
@@ -46,10 +48,10 @@ http.createServer((req, res) => {
   }, 800));
 }).listen(8080, () => console.log('pret'));
 JS
-# Client : 12 lecteurs et 4 envoyeurs en boucle pendant 7 s ; une ligne par requête : méthode id code instance.
+# Client : 12 lecteurs et 4 envoyeurs en boucle pendant 16 s (arrêt à 3 s) ; une ligne par requête : méthode id code instance.
 cat > "$journal/client.js" <<'JS'
 const http = require('http');
-const fin = Date.now() + 7000; let n = 0; const lignes = [];
+const fin = Date.now() + 16000; let n = 0; const lignes = [];
 function une(methode) {
   return new Promise((ok) => {
     const rid = `${methode}-${++n}`;
@@ -74,7 +76,9 @@ for b in backend-1 backend-2; do
   docker run -d --name "$id-$b" --network "$reseau" --network-alias "$b" -u "$(id -u):$(id -g)" -e NOM="$b" \
     -v "$journal:/j" "$IMG_NODE" node /j/doublure.js >/dev/null
 done
+# Écrans absents de l'essai : leurs noms doivent seulement exister (nginx résout les instances à son démarrage).
 docker run -d --name "$id-repartiteur" --network "$reseau" --network-alias repartiteur \
+  --add-host frontend-1:127.0.0.1 --add-host frontend-2:127.0.0.1 \
   -v "$conf:/etc/nginx/nginx.conf:ro" "$IMG_NGINX" >/dev/null
 for c in "$id-backend-1" "$id-backend-2"; do
   attendre 30 sh -c "docker logs $c 2>&1 | grep -q pret" || { echo "doublure $c pas prête" >&2; exit 1; }
@@ -85,11 +89,12 @@ attendre 30 docker exec "$id-repartiteur" curl -fsS -o /dev/null http://127.0.0.
 docker run -d --name "$id-client" --network "$reseau" -v "$journal:/j:ro" "$IMG_NODE" node /j/client.js >/dev/null
 sleep 3
 docker kill "$id-backend-1" >/dev/null   # arrêt brutal (SIGKILL), sous charge
-attendre 40 sh -c "[ \"\$(docker inspect -f '{{.State.Running}}' $id-client)\" = false ]" \
+attendre 60 sh -c "[ \"\$(docker inspect -f '{{.State.Running}}' $id-client)\" = false ]" \
   || { echo "le client ne finit pas" >&2; exit 1; }
 docker logs "$id-client" > "$journal/client.log" 2>&1
 
-python3 - "$journal/recu.log" "$journal/client.log" <<'PY'
+premier=0
+python3 - "$journal/recu.log" "$journal/client.log" <<'PY' || premier=1
 import collections, sys
 recu = collections.defaultdict(set)
 for l in open(sys.argv[1]):
@@ -118,3 +123,22 @@ print(f"[repartiteur] arrêt brutal sous charge : {lectures} lectures (toutes 20
       file=sys.stderr)
 sys.exit(1 if defauts else 0)
 PY
+# --- Requêtes parties après l'arrêt, une à une ----------------------------------------------------------------------
+# Cas de la vérification du socle : aucune requête en cours sur l'instance tuée, donc rien ne la marque hors service ;
+# la requête suivante attend sa connexion vers elle, puis doit être rejouée sur l'autre instance (jamais un 504).
+# Trois cycles : relancer backend-1, le laisser servir, le tuer sans charge, puis 8 lectures l'une après l'autre.
+second=0
+for cycle in 1 2 3; do
+  docker start "$id-backend-1" >/dev/null
+  attendre 30 sh -c "[ \"\$(docker logs $id-backend-1 2>&1 | grep -c pret)\" -ge $((cycle + 1)) ]" \
+    || { echo "doublure backend-1 pas relancée" >&2; exit 1; }
+  sleep 6   # au-delà de fail_timeout : backend-1 est de nouveau servi
+  docker exec "$id-repartiteur" sh -c 'for i in 1 2 3 4; do curl -s -o /dev/null --max-time 10 http://127.0.0.1:8080/api/v1/essai?id=avant-$i; done'
+  docker kill "$id-backend-1" >/dev/null
+  codes="$(docker exec "$id-repartiteur" sh -c "for i in 1 2 3 4 5 6 7 8; do curl -s -o /dev/null -w '%{http_code}/%{time_total} ' --max-time 30 http://127.0.0.1:8080/api/v1/essai?id=apres-$cycle-\$i; sleep 0.3; done")"
+  echo "[repartiteur] après l'arrêt, cycle $cycle : $codes" >&2
+  for c in $codes; do
+    [[ "${c%%/*}" == 200 ]] || { echo "[repartiteur] ERREUR : lecture partie après l'arrêt : ${c%%/*} (doit être rejouée sur backend-2)" >&2; second=1; }
+  done
+done
+exit $(( premier || second ))

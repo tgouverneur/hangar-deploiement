@@ -73,6 +73,8 @@ services:
   repartiteur:
     image: nginx:1.28.0
     restart: unless-stopped
+    # Les noms des instances sont résolus au démarrage de nginx (repartiteur/nginx.conf) : elles doivent exister.
+    depends_on: [backend-1, backend-2, frontend-1, frontend-2]
     volumes:
       - ./repartiteur/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:

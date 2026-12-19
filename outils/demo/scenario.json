@@ -1,22 +1,12 @@
 {
-  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Au socle, seule la fonction factice F-ESSAI-001 existe ; les vagues ajoutent leurs étapes (utilisateurs, dépôts, composants).",
+  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Au socle, aucune fonction métier : la démonstration vérifie seulement que le compte de démonstration ouvre une session (F-COQUILLE-004, -013) ; les vagues ajoutent leurs étapes (utilisateurs, dépôts, composants).",
   "etapes": [
     {
-      "nom": "note d'essai : release checklist",
-      "methode": "POST",
-      "chemin": "/api/v1/essai/notes",
-      "corps": { "title": "Release checklist", "content": "Check com.example:demo-app in the staging repository before promoting; ask release-team@example.org." },
-      "attendu": [201],
-      "deja": [409]
-    },
-    {
-      "nom": "note d'essai : cleanup ideas",
-      "methode": "POST",
-      "chemin": "/api/v1/essai/notes",
-      "corps": { "title": "Cleanup ideas" },
-      "attendu": [201],
-      "deja": [409]
+      "nom": "compte de démonstration : utilisateur courant",
+      "methode": "GET",
+      "chemin": "/api/v1/session",
+      "attendu": [200]
     }
   ],
-  "controle": { "methode": "GET", "chemin": "/api/v1/essai/notes?q=Release%20checklist", "attendu": [200] }
+  "controle": { "methode": "GET", "chemin": "/api/v1/session", "attendu": [200] }
 }
