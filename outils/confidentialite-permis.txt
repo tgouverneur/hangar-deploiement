@@ -1,0 +1,6 @@
+# Exceptions de [confidentialite] : motifs (expressions régulières étendues) de courriels qui ne sont pas des identifiants
+# de personnes. Une ligne par motif, avec sa raison.
+# Adresse SSH du serveur git du projet (PROJET.md § 8), pas une personne.
+git@git\.espix\.net
+# Signature des commits rédigés avec l'agent (attribution imposée).
+noreply@anthropic\.com

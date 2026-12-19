@@ -1,0 +1,23 @@
+# Destinations autorisées en sortie (D-003) : registres publics des dépôts proxy, en lecture, sans identifiant.
+# Contrôlé par outils/isolement.sh contre la liste de référence de D-003 : une ligne de plus y est refusée.
+# Un nom précédé d'un point couvre ses sous-domaines.
+# Maven Central
+repo1.maven.org
+repo.maven.apache.org
+# Miroirs Debian et Ubuntu
+deb.debian.org
+security.debian.org
+archive.ubuntu.com
+security.ubuntu.com
+ports.ubuntu.com
+# Registre npm
+registry.npmjs.org
+# PyPI
+pypi.org
+files.pythonhosted.org
+# Docker Hub
+registry-1.docker.io
+auth.docker.io
+production.cloudflare.docker.com
+# Dépôts Helm publics (liste à confirmer : doute adressé au commanditaire)
+charts.helm.sh

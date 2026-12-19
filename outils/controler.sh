@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# [controler] Un composant compile, ses tests passent, il respecte le contrat, le style et le vocabulaire.
+#
+#   outils/controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>]
+#
+# Défaut du dossier : <racine>/hangar-<composant> (deploiement : ce dépôt). Dans Docker uniquement.
+# - vocabulaire (tous) : aucun mot de outils/mots-interdits.txt dans ce que l'écran affiche ;
+# - contrats : outils/verifier-contrat.sh ;
+# - backend : ./mvnw -B verify (maven:3-eclipse-temurin-25 ; compile, tests, style et conformité au contrat que le
+#   projet branche sur verify) ;
+# - frontend : npm ci, puis le script « controle » du package.json s'il existe, sinon lint, test et build (node:22) ;
+# - deploiement : shellcheck, docker compose config, nginx -t, isolement statique, tests/*.sh.
+# Code 0 : tout passe ; 1 : la première étape en défaut est nommée.
+. "$(dirname "$0")/lib.sh"
+
+composant="${1:-}"; dossier="${2:-}"
+uidgid="$(id -u):$(id -g)"
+
+vocabulaire() {
+  local d="$1" mots motif t n=0
+  mots="$(grep -vE '^\s*(#|$)' "$OUTILS/mots-interdits.txt" | paste -sd'|')"
+  motif="(^|[^[:alnum:]_])($mots)([^[:alnum:]_]|$)"
+  while IFS= read -r t; do
+    [[ -z "$t" ]] && continue
+    erreur "mot interdit à l'écran : ${t#"$d"/}"; n=$((n + 1))
+  done < <(find "$d" \( -name node_modules -o -name .git -o -name dist -o -name build -o -name target -o -name .angular \) -prune -o \
+      -type f \( -path '*/src/*' -o -path '*/i18n/*' \) \
+      \( -name '*.html' -o -path '*/i18n/*.json' -o -name 'messages*.properties' -o -name '*.xlf' \) -print0 \
+    | xargs -0 -r grep -HnoiE "$motif" 2>/dev/null | cut -d: -f1-3 || true)
+  # Messages d'erreur des contrats (detail, title, message).
+  if [[ -f "$d/commun.yaml" ]]; then
+    while IFS= read -r t; do
+      [[ -z "$t" ]] && continue
+      erreur "mot interdit dans un message du contrat : ${t#"$d"/}"; n=$((n + 1))
+    done < <(grep -HnoiE "^\s*(detail|title|message|summary):.*$motif" "$d"/*.yaml 2>/dev/null | cut -d: -f1-2 || true)
+  fi
+  ((n == 0)) || return 1
+  ok "vocabulaire : aucun mot interdit"
+}
+
+controler_un() {
+  local c="$1" d="$2"
+  [[ -d "$d" ]] || echec "$c : dossier introuvable : $d"
+  info "contrôle de $c ($d)"
+  vocabulaire "$d" || echec "$c : vocabulaire"
+  case "$c" in
+    contrats)
+      "$OUTILS/verifier-contrat.sh" --contrats "$d" || echec "$c : contrat" ;;
+    backend)
+      [[ -f "$d/pom.xml" ]] || echec "$c : pas de pom.xml dans $d"
+      local mvn="mvn"; [[ -x "$d/mvnw" ]] && mvn="./mvnw"
+      mkdir -p "$DEPLOIEMENT/.etat/cache-m2"
+      docker run --rm -u "$uidgid" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 -v "$DEPLOIEMENT/.etat/cache-m2:/tmp/.m2" \
+        -v "$d:/src" -w /src "$IMG_MAVEN" $mvn -B -ntp -Dmaven.repo.local=/tmp/.m2/repository verify \
+        || echec "$c : compilation, tests ou contrôles Maven en échec" ;;
+    frontend)
+      [[ -f "$d/package.json" ]] || echec "$c : pas de package.json dans $d"
+      mkdir -p "$DEPLOIEMENT/.etat/cache-npm"
+      local script
+      script='npm ci --no-audit --no-fund && if npm run | grep -qE "^  controle$"; then npm run controle; else '
+      script+='npm run lint --if-present && npm test --if-present -- --watch=false && npm run build; fi'
+      docker run --rm -u "$uidgid" -e HOME=/tmp -e CI=true -e NG_CLI_ANALYTICS=false -e npm_config_cache=/cache \
+        -v "$DEPLOIEMENT/.etat/cache-npm:/cache" -v "$d:/src" -w /src "$IMG_NODE" sh -c "$script" \
+        || echec "$c : installation, lint, tests ou construction en échec" ;;
+    deploiement)
+      docker run --rm -v "$d:/m:ro" -w /m "$IMG_SHELLCHECK" -x -S warning outils/*.sh tests/*.sh || echec "$c : shellcheck"
+      ok "shellcheck"
+      local envf="$d/.env.example"
+      HANGAR_PROJET=controle docker compose --project-directory "$d" -f "$d/docker-compose.yml" --env-file "$envf" config -q \
+        || echec "$c : docker compose config"
+      ok "docker compose config"
+      local t r=0
+      for t in "$d"/tests/*.sh; do
+        [[ -f "$t" ]] || continue
+        if bash "$t"; then ok "test $(basename "$t")"; else erreur "test $(basename "$t") en échec"; r=1; fi
+      done
+      ((r == 0)) || echec "$c : test(s) rouge(s)" ;;
+    *) echec "composant inconnu : $c (backend|frontend|contrats|deploiement|tout)" ;;
+  esac
+  ok "$c contrôlé"
+}
+
+case "$composant" in
+  tout)
+    for c in contrats backend frontend; do controler_un "$c" "$HANGAR_RACINE/hangar-$c"; done
+    controler_un deploiement "$DEPLOIEMENT" ;;
+  deploiement) controler_un deploiement "${dossier:-$DEPLOIEMENT}" ;;
+  backend|frontend|contrats) controler_un "$composant" "${dossier:-$HANGAR_RACINE/hangar-$composant}" ;;
+  *) echec "usage : controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>]" ;;
+esac

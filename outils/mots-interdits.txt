@@ -1,0 +1,23 @@
+# Mots interdits à l'écran ([controler]). Un mot par ligne, comparé sans casse, en mot entier ; « # » : commentaire.
+# Cherchés dans ce que l'écran affiche : gabarits et fichiers de traduction de hangar-frontend, messages du serveur,
+# messages d'erreur (detail) des contrats.
+# Le produit s'appelle Hangar : aucun nom de l'ancienne application ni de son éditeur (X-001, PROJET.md § 1).
+Nexus
+Sonatype
+# Textes de remplissage et marques de travail inachevé.
+lorem
+ipsum
+TODO
+FIXME
+TBD
+# L'écran est en anglais (PROJET.md § 1) : mots français les plus courants d'une interface.
+Enregistrer
+Annuler
+Supprimer
+Rechercher
+Utilisateur
+Dépôt
+Paramètres
+Erreur
+Valider
+Fermer
