@@ -73,6 +73,10 @@ fi
 
 # 5. Construction, lancement, santé
 info "construction des images (pile $p)"
+# F-SOCLE-038 : révision du serveur construit (« About »).
+dir_serveur="$(cd "$DEPLOIEMENT" && realpath -m "$(valeur_env HANGAR_BACKEND_DIR)")"
+HANGAR_REVISION="$(git -C "$dir_serveur" rev-parse --short=12 HEAD 2>/dev/null || echo UNKNOWN)"
+export HANGAR_REVISION
 compose build -q || echec "construction des images en échec"
 info "lancement (attente bornée à ${ATTENTE}s)"
 if ! compose up -d --remove-orphans --wait --wait-timeout "$ATTENTE"; then

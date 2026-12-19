@@ -1,12 +1,227 @@
 {
-  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Au socle, aucune fonction métier : la démonstration vérifie seulement que le compte de démonstration ouvre une session (F-COQUILLE-004, -013) ; les vagues ajoutent leurs étapes (utilisateurs, dépôts, composants).",
+  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Les vagues suivantes ajoutent capacités, dépôts, composants.",
   "etapes": [
     {
       "nom": "compte de démonstration : utilisateur courant",
       "methode": "GET",
       "chemin": "/api/v1/session",
-      "attendu": [200]
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "SECURITE : privilège application demo-deploy",
+      "methode": "POST",
+      "chemin": "/api/v1/security/privileges",
+      "corps": {
+        "name": "demo-deploy",
+        "description": "Deploy, read",
+        "type": "application",
+        "properties": {
+          "domain": "deploy",
+          "actions": [
+            "read"
+          ]
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : privilège wildcard demo-all-read",
+      "methode": "POST",
+      "chemin": "/api/v1/security/privileges",
+      "corps": {
+        "name": "demo-all-read",
+        "description": "Read everything",
+        "type": "wildcard",
+        "properties": {
+          "pattern": "*:read"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : rôle demo-dev",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "demo-dev",
+        "name": "Developers",
+        "description": "Deploy and read",
+        "source": "local",
+        "privileges": [
+          "demo-deploy"
+        ],
+        "roles": [
+          "hangar-anonymous"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : rôle demo-ops",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "demo-ops",
+        "name": "Operations",
+        "description": "Developers, and read everything",
+        "source": "local",
+        "privileges": [
+          "demo-all-read"
+        ],
+        "roles": [
+          "demo-dev"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : utilisatrice alice (demo-dev)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/local-users",
+      "corps": {
+        "userId": "alice",
+        "firstName": "Alice",
+        "lastName": "Martin",
+        "email": "alice@example.org",
+        "status": "active",
+        "password": "demo-alice-2026",
+        "roles": [
+          "demo-dev"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : utilisateur bob (demo-ops)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/local-users",
+      "corps": {
+        "userId": "bob",
+        "firstName": "Bob",
+        "lastName": "Durand",
+        "email": "bob@example.org",
+        "status": "active",
+        "password": "demo-bob-2026",
+        "roles": [
+          "demo-ops"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : utilisatrice carol (désactivée)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/local-users",
+      "corps": {
+        "userId": "carol",
+        "firstName": "Carol",
+        "lastName": "Petit",
+        "email": "carol@example.org",
+        "status": "disabled",
+        "password": "demo-carol-2026",
+        "roles": [
+          "demo-dev"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : accès invité activé",
+      "methode": "PUT",
+      "chemin": "/api/v1/security/anonymous",
+      "corps": {
+        "enabled": true,
+        "userId": "anonymous",
+        "realm": "local-authenticating"
+      },
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "état des écrans (F-COQUILLE-008) : réglages, utilisateur, santé",
+      "methode": "GET",
+      "chemin": "/api/v1/ui/state",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "About Hangar (F-COQUILLE-003) : version, révision, composants tiers",
+      "methode": "GET",
+      "chemin": "/api/v1/ui/about",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "centre d'usage (F-COQUILLE-052), administrateur seulement",
+      "methode": "GET",
+      "chemin": "/api/v1/ui/usage",
+      "attendu": [
+        200,
+        403
+      ]
+    },
+    {
+      "nom": "liste de choix des dépôts, avec les entrées « Every … »",
+      "methode": "GET",
+      "chemin": "/api/v1/choices/repositories?entries=all-and-formats",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "liste de choix des sélecteurs de contenu",
+      "methode": "GET",
+      "chemin": "/api/v1/choices/selectors",
+      "attendu": [
+        200
+      ]
     }
   ],
-  "controle": { "methode": "GET", "chemin": "/api/v1/session", "attendu": [200] }
+  "controle": {
+    "methode": "GET",
+    "chemin": "/api/v1/security/users/local/carol",
+    "attendu": [
+      200
+    ]
+  }
 }

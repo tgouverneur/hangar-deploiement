@@ -13,7 +13,12 @@ x-serveur: &serveur
   image: ${HANGAR_PROJET:-hangar}-backend:local
   build:
     context: ${HANGAR_BACKEND_DIR:-../hangar-backend}
+    args:
+      # F-SOCLE-038 : révision affichée par « About » (posée par outils/installer.sh).
+      HANGAR_REVISION: ${HANGAR_REVISION:-UNKNOWN}
   restart: unless-stopped
+  # Arrêt propre (RG-SOCLE-048) : le serveur se donne 30 s ; le conteneur attend un peu plus avant de le tuer.
+  stop_grace_period: 40s
   environment: &serveur-env
     # Noms lus par hangar-backend (son README, « Configuration »).
     HANGAR_DB_URL: jdbc:postgresql://postgres:5432/${HANGAR_DB_NAME:-hangar}
@@ -21,6 +26,8 @@ x-serveur: &serveur
     HANGAR_DB_PASSWORD: ${HANGAR_DB_PASSWORD:?HANGAR_DB_PASSWORD manquant (.env)}
     # Données de l'installation, partagées par toutes les instances (X-002) : admin.password, stockage fichier (X-007).
     HANGAR_DATA_DIR: /var/lib/hangar
+    # RG-SOCLE-042 : 2703m de tas par défaut ; sur le poste partagé, le tas minimal est abaissé (le maximal reste).
+    HANGAR_JAVA_MIN_MEM: ${HANGAR_JAVA_MIN_MEM:-256m}
     HANGAR_STORAGE_TYPE: ${HANGAR_STORAGE_TYPE:-fichier}
     HANGAR_STORAGE_DIR: /var/lib/hangar/blobs
     # Mot de passe du premier administrateur « admin » (valeur d'essai de .env) ; vide : tiré au hasard par le serveur.
