@@ -35,11 +35,14 @@ Le stockage « fichier » est le volume `stockage-fichier`, partagé par les deu
 l'extérieur). Pour lire un registre public (dépôts proxy, D-003), le serveur passe par `sortie` (`HTTP(S)_PROXY`,
 `-Dhttps.proxyHost`), qui refuse toute autre destination et toute méthode d'écriture.
 
-**Ce que le serveur reçoit** (variables d'environnement, à lire par `hangar-backend`) : `SPRING_DATASOURCE_URL`,
-`SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `HANGAR_NOEUD`, `HANGAR_STOCKAGE_FICHIER_RACINE`,
-`HANGAR_S3_ENDPOINT`, `HANGAR_S3_ACCESS_KEY`, `HANGAR_S3_SECRET_KEY`, `HANGAR_LDAP_URL`, `HANGAR_SMTP_HOST`,
-`HANGAR_SMTP_PORT`, `HANGAR_OIDC_ISSUER`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `JAVA_TOOL_OPTIONS`. Santé attendue sur
-`HANGAR_BACKEND_SANTE` (défaut `/actuator/health`) ; port du dépôt docker dans l'en-tête `X-Hangar-Port-Docker`.
+**Ce que le serveur reçoit** (variables d'environnement lues par `hangar-backend`, voir son README) : `HANGAR_DB_URL`,
+`HANGAR_DB_USER`, `HANGAR_DB_PASSWORD`, `HANGAR_DATA_DIR` (volume `stockage-fichier`, partagé : `admin.password` et
+stockage fichier), `HANGAR_STORAGE_TYPE`, `HANGAR_STORAGE_DIR`, `HANGAR_ADMIN_PASSWORD`, `HANGAR_S3_ENDPOINT`,
+`HANGAR_S3_ACCESS_KEY`, `HANGAR_S3_SECRET_KEY`, `HANGAR_NOEUD`, et, pour les modules à venir, `HANGAR_LDAP_URL`,
+`HANGAR_SMTP_HOST`, `HANGAR_SMTP_PORT`, `HANGAR_OIDC_ISSUER`, ainsi que `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`,
+`JAVA_TOOL_OPTIONS`. Santé sur `HANGAR_BACKEND_SANTE` (défaut `/actuator/health`) ; port du dépôt docker dans l'en-tête
+`X-Hangar-Port-Docker`. Compte de la démonstration et des preuves : l'administrateur initial `admin`
+(`HANGAR_ADMIN_PASSWORD`), tant que l'API n'a pas de gestion des utilisateurs.
 
 Une pile d'essai d'un agent prend son propre `HANGAR_PROJET` et décale ses ports de `100 × n` (`pilotage/PHASE-3.md`).
 

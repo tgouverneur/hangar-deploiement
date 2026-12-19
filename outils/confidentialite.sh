@@ -6,7 +6,7 @@
 # Pour chaque dépôt, sur l'arbre de travail (fichiers suivis et non ignorés) et sur tout l'historique local :
 # 1. Gitleaks (règles standard : clés, jetons, clés privées…), valeurs masquées ;
 # 2. valeurs secrètes par défaut de nexus-public (SOURCES.md « Interdits ») : lues dans ../nexus-public en mémoire,
-#    jamais affichées, cherchées telles quelles ;
+#    jamais affichées, cherchées comme mots entiers ;
 # 3. courriels hors de la plage fictive (PROJET.md § 4 : example.org/.com/.net, et les noms réservés .test, .invalid,
 #    .localhost, .example) ; exceptions : outils/confidentialite-permis.txt.
 # N'affiche que le dépôt, le fichier, la ligne (ou le commit) et le type ; jamais la valeur.
@@ -77,10 +77,12 @@ for depot in "${depots[@]}"; do
   # 2. Valeurs interdites de nexus-public (fichiers puis historique) : noms seulement.
   for v in "${valeurs[@]}"; do
     while IFS= read -r f; do [[ -n "$f" ]] && trouve "$nomd : $f : valeur secrète par défaut de nexus-public"; done \
-      < <(cd "$depot" && xargs -0 -a "$liste" grep -lIF -e "$v" -- 2>/dev/null || true)
+      < <(cd "$depot" && xargs -0 -a "$liste" grep -lIwF -e "$v" -- 2>/dev/null || true)
+    # Mot entier seulement : une valeur courte faite de lettres est aussi le début de mots courants (faux positifs).
+    vre="(^|[^[:alnum:]_])$(sed -E 's/[][\.^$*+?(){}|\/]/\\&/g' <<<"$v")([^[:alnum:]_]|$)"
     if git -C "$depot" rev-parse -q --verify HEAD >/dev/null; then
       while IFS= read -r c; do [[ -n "$c" ]] && trouve "$nomd : commit ${c:0:10} : valeur secrète par défaut de nexus-public"; done \
-        < <(git -C "$depot" log --all --format=%H -S "$v" 2>/dev/null || true)
+        < <(git -C "$depot" log --all --format=%H --pickaxe-regex -S "$vre" 2>/dev/null || true)
     fi
   done
   # 3. Courriels hors plage (arbre de travail, puis toutes les versions de l'historique).

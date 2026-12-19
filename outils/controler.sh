@@ -6,9 +6,10 @@
 # Défaut du dossier : <racine>/hangar-<composant> (deploiement : ce dépôt). Dans Docker uniquement.
 # - vocabulaire (tous) : aucun mot de outils/mots-interdits.txt dans ce que l'écran affiche ;
 # - contrats : outils/verifier-contrat.sh ;
-# - backend : ./mvnw -B verify (maven:3-eclipse-temurin-25 ; compile, tests, style et conformité au contrat que le
-#   projet branche sur verify) ;
-# - frontend : npm ci, puis le script « controle » du package.json s'il existe, sinon lint, test et build (node:22) ;
+# - backend : outils/tester.sh du serveur s'il existe (PostgreSQL et MinIO de test, mvn verify), sinon ./mvnw -B verify
+#   (maven:3-eclipse-temurin-25 ; compile, tests, style et conformité au contrat que le projet branche sur verify) ;
+# - frontend : pour design-system/, prototype/ et la racine : npm ci, puis le script « check » (ou « controle ») du
+#   package.json s'il existe, sinon lint, test et build (node:22) ;
 # - deploiement : shellcheck, docker compose config, nginx -t, isolement statique, tests/*.sh.
 # Code 0 : tout passe ; 1 : la première étape en défaut est nommée.
 . "$(dirname "$0")/lib.sh"
@@ -48,6 +49,12 @@ controler_un() {
       "$OUTILS/verifier-contrat.sh" --contrats "$d" || echec "$c : contrat" ;;
     backend)
       [[ -f "$d/pom.xml" ]] || echec "$c : pas de pom.xml dans $d"
+      # Le serveur fournit sa propre commande de contrôle (PostgreSQL et MinIO de test, mvn verify, nettoyage).
+      if [[ -x "$d/outils/tester.sh" ]]; then
+        HANGAR_TEST_PROJET="${HANGAR_TEST_PROJET:-controle-backend}" "$d/outils/tester.sh" \
+          || echec "$c : compilation, tests ou contrôles Maven en échec (outils/tester.sh)"
+        ok "$c contrôlé"; return 0
+      fi
       local mvn="mvn"; [[ -x "$d/mvnw" ]] && mvn="./mvnw"
       mkdir -p "$DEPLOIEMENT/.etat/cache-m2"
       docker run --rm -u "$uidgid" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 -v "$DEPLOIEMENT/.etat/cache-m2:/tmp/.m2" \
@@ -56,12 +63,19 @@ controler_un() {
     frontend)
       [[ -f "$d/package.json" ]] || echec "$c : pas de package.json dans $d"
       mkdir -p "$DEPLOIEMENT/.etat/cache-npm"
-      local script
-      script='npm ci --no-audit --no-fund && if npm run | grep -qE "^  controle$"; then npm run controle; else '
+      local script sous
+      # Chaque projet npm du dépôt (racine, design-system/, prototype/) : son script « check » (ou « controle ») s'il
+      # existe, sinon lint, test et build.
+      script='npm ci --no-audit --no-fund && if npm run | grep -qE "^  check$"; then npm run check; '
+      script+='elif npm run | grep -qE "^  controle$"; then npm run controle; else '
       script+='npm run lint --if-present && npm test --if-present -- --watch=false && npm run build; fi'
-      docker run --rm -u "$uidgid" -e HOME=/tmp -e CI=true -e NG_CLI_ANALYTICS=false -e npm_config_cache=/cache \
-        -v "$DEPLOIEMENT/.etat/cache-npm:/cache" -v "$d:/src" -w /src "$IMG_NODE" sh -c "$script" \
-        || echec "$c : installation, lint, tests ou construction en échec" ;;
+      for sous in design-system prototype .; do
+        [[ -f "$d/$sous/package.json" ]] || continue
+        info "$c : projet $sous"
+        docker run --rm -u "$uidgid" -e HOME=/tmp -e CI=true -e NG_CLI_ANALYTICS=false -e npm_config_cache=/cache \
+          -v "$DEPLOIEMENT/.etat/cache-npm:/cache" -v "$d:/src" -w "/src/$sous" "$IMG_NODE" sh -c "$script" \
+          || echec "$c ($sous) : installation, contrôles, tests ou construction en échec"
+      done ;;
     deploiement)
       docker run --rm -v "$d:/m:ro" -w /m "$IMG_SHELLCHECK" -x -S warning outils/*.sh tests/*.sh || echec "$c : shellcheck"
       ok "shellcheck"
