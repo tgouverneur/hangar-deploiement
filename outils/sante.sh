@@ -50,8 +50,14 @@ for s in "${services[@]}"; do
 done
 
 defauts=()
-etats="$(compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null || true)"
 resultats="$(timeout $((ATTENTE + 60)) docker run --rm --network "$reseau" "$IMG_ALPINE" sh -c "$script" 2>/dev/null || true)"
+# État des conteneurs lu APRÈS l'attente : un service qui démarrait (« starting ») a eu le délai pour devenir sain.
+etats=""
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  etats="$(compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null || true)"
+  grep -q ' starting$' <<<"$etats" || break
+  sleep 2
+done
 for s in "${services[@]}"; do
   read -r _ etat sante < <(grep -E "^$s " <<<"$etats" || echo "$s absent")
   if [[ "$etat" != running ]]; then defauts+=("$s (conteneur : ${etat:-absent})"); continue; fi
