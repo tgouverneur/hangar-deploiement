@@ -1,0 +1,40 @@
+# nexus-public (édition CORE), point de comparaison (D-007). Lancement : ./origine.sh lancer ; arrêt : ./origine.sh arreter.
+# Projet compose « hangar-origine » : ne touche à aucun autre projet.
+#
+# Réseau : nexus n'a AUCUNE sortie (réseau interne). D-007 lui permettrait les registres publics de D-003 (dépôts
+# proxy), mais un réseau Docker ne sait pas filtrer par adresse ; le choix le plus prudent est de ne rien ouvrir.
+# Le relais nginx (flux TCP brut) publie seulement 127.0.0.1:${ORIGINE_PORT:-8081}.
+name: hangar-origine
+
+services:
+  nexus:
+    image: hangar-origine/nexus-core:3.89.0-09
+    build:
+      context: .
+      additional_contexts:
+        nexus-public: ${NEXUS_PUBLIC:-../../nexus-public}
+    networks: [interne]
+    volumes:
+      - donnees:/nexus-data
+    stop_grace_period: 60s
+    restart: "no"
+
+  relais:
+    image: nginx:1.28-alpine
+    depends_on:
+      nexus:
+        condition: service_started
+    networks: [interne, publication]
+    ports:
+      - "127.0.0.1:${ORIGINE_PORT:-8081}:8081"
+    volumes:
+      - ./relais.conf:/etc/nginx/nginx.conf:ro
+    restart: "no"
+
+networks:
+  interne:
+    internal: true
+  publication: {}
+
+volumes:
+  donnees: {}
