@@ -10,7 +10,7 @@
 #    modules/coquille/) et n'y est pas hors-perimetre (seul le module ESSAI, fonction factice du socle, en est dispensé) ;
 #    chaque RG-… cité existe dans modules/<module>/regles.md ;
 # 3. types TypeScript générés (openapi-typescript) dans .etat/contrats/types/ ;
-# 4. faux serveur (Prism) lancé sur chaque contrat de module : il doit démarrer et répondre.
+# 4. faux serveur (Prism) lancé sur chaque contrat de module (et commun.yaml s'il a des opérations) : il doit démarrer.
 # Code 0 : contrat bon ; 1 : la liste des défauts (fichier, opération, défaut).
 . "$(dirname "$0")/lib.sh"
 
@@ -27,15 +27,17 @@ done
 [[ -f "$CONTRATS/commun.yaml" ]] || echec "pas de commun.yaml dans $CONTRATS"
 [[ -d "$ANALYSE/modules" ]] || echec "dossier d'analyse introuvable : $ANALYSE"
 ETAT="$DEPLOIEMENT/.etat/contrats"; rm -rf "$ETAT"; mkdir -p "$ETAT/json" "$ETAT/types"
+# Contrats vérifiés : chaque <module>.yaml, et commun.yaml s'il porte des opérations (session…).
 modules=()
+grep -qE '^paths:' "$CONTRATS/commun.yaml" && modules+=(commun.yaml)
 for f in "$CONTRATS"/*.yaml; do
   m="$(basename "$f")"; [[ "$m" == commun.yaml || "$m" == redocly* ]] || modules+=("$m")
 done
-((${#modules[@]})) || echec "aucun contrat de module dans $CONTRATS"
+((${#modules[@]})) || echec "aucune opération : ni contrat de module, ni opération dans commun.yaml ($CONTRATS)"
 uidgid="$(id -u):$(id -g)"
 
 # 1. Lint
-info "lint Redocly : commun.yaml ${modules[*]}"
+info "lint Redocly : commun.yaml $(printf '%s\n' "${modules[@]}" | grep -vx commun.yaml | paste -sd' ')"
 docker run --rm -u "$uidgid" -v "$CONTRATS:/spec:ro" -w /spec "$IMG_REDOCLY" lint --format=stylish >"$ETAT/lint.txt" 2>&1 \
   || { tail -40 "$ETAT/lint.txt" >&2; echec "lint Redocly en échec"; }
 ok "lint Redocly"
