@@ -76,8 +76,8 @@ services:
     volumes:
       - ./repartiteur/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
-      - "127.0.0.1:${HANGAR_PORT_HTTP:-8080}:8080"
-      - "127.0.0.1:${HANGAR_PORT_DOCKER_DEBUT:-18000}-${HANGAR_PORT_DOCKER_FIN:-18099}:18000-18099"
+      - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_HTTP:-8080}:8080"
+      - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_DOCKER_DEBUT:-18000}-${HANGAR_PORT_DOCKER_FIN:-18099}:18000-18099"
     networks: [interne, expose]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/repartiteur/sante"]
