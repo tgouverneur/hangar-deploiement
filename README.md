@@ -61,12 +61,12 @@ aucun secret affiché. Les essais positifs et négatifs sont datés dans `hangar
 | `[demo]` | `outils/demo.sh [--forcer] [--verifier-seulement]` (scénario : `outils/demo/scenario.json`) |
 | `[rejouer-preuves]` | `outils/rejouer-preuves.sh [--fonction F-…] [--base url]` (preuves : `preuves/<F-…>/*.hurl`) |
 | `[isolement]` | `outils/isolement.sh [--dynamique [--avec-registres]]` |
-| `[confidentialite]` | `outils/confidentialite.sh [dépôt…]` |
+| `[confidentialite]` | `outils/confidentialite.sh [dépôt…]` (nexus-public requis : `<racine>/nexus-public` ou `HANGAR_NEXUS` ; commits exemptés : `outils/confidentialite-commits.txt`) |
 | `[verrou]` | `outils/verrou.sh executer <ressource> -- <commande>` ; `prendre` / `rendre` / `etat` |
 | `[publier]` | `outils/publier.sh <X.Y.Z> [--pousser]` |
 | `[sauvegarder]` | `outils/sauvegarder.sh [--etat]` |
 
-`tests/*.sh` : tests de ce dépôt, joués par `outils/controler.sh deploiement`. `origine/` : mise en route de nexus-public
+`tests/*.sh` : tests de ce dépôt, joués par `outils/controler.sh deploiement` (dont l'arrêt brutal sous charge, `tests/repartiteur.sh`). `origine/` : mise en route de nexus-public
 (point de comparaison, D-007), tenue par un autre lot.
 
 ## Arrêter

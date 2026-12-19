@@ -5,8 +5,10 @@
 #
 # Pour chaque dépôt, sur l'arbre de travail (fichiers suivis et non ignorés) et sur tout l'historique local :
 # 1. Gitleaks (règles standard : clés, jetons, clés privées…), valeurs masquées ;
-# 2. valeurs secrètes par défaut de nexus-public (SOURCES.md « Interdits ») : lues dans ../nexus-public en mémoire,
-#    jamais affichées, cherchées comme mots entiers ;
+# 2. valeurs secrètes par défaut de nexus-public (SOURCES.md « Interdits ») : lues dans ../nexus-public (ou $HANGAR_NEXUS)
+#    en mémoire, jamais affichées, cherchées comme mots entiers dans les fichiers et dans les commits qui les AJOUTENT
+#    (un commit qui ne fait que les retirer n'en publie aucune). nexus-public absent ou valeur introuvable : échec, jamais
+#    « propre » sans ce contrôle. Commits exemptés par empreinte complète : outils/confidentialite-commits.txt (D-016) ;
 # 3. courriels hors de la plage fictive (PROJET.md § 4 : example.org/.com/.net, et les noms réservés .test, .invalid,
 #    .localhost, .example) ; exceptions : outils/confidentialite-permis.txt.
 # N'affiche que le dépôt, le fichier, la ligne (ou le commit) et le type ; jamais la valeur.
@@ -19,6 +21,7 @@ if ((${#depots[@]} == 0)); then
   [[ " ${depots[*]} " == *" $DEPLOIEMENT "* ]] || depots+=("$DEPLOIEMENT")
 fi
 PERMIS="$OUTILS/confidentialite-permis.txt"
+EXEMPTES="$OUTILS/confidentialite-commits.txt"
 NEXUS="${HANGAR_NEXUS:-$HANGAR_RACINE/nexus-public}"
 trouvailles=0
 # Rapport Gitleaks (JSON, valeurs masquées) -> « fichier:ligne : règle » ; jamais la valeur.
@@ -43,18 +46,20 @@ INTERDITS=(
   "public/selfhosted/components/nexus-self-hosted/src/main/java/org/sonatype/nexus/security/config/AdminPasswordSourceImpl.java:33"
 )
 valeurs=()
-if [[ -d "$NEXUS" ]]; then
-  for ref in "${INTERDITS[@]}"; do
-    f="$NEXUS/${ref%%:*}"; l="${ref##*:}"
-    [[ -f "$f" ]] || { info "interdit introuvable (ignoré) : ${ref%%:*}"; continue; }
-    while IFS= read -r v; do [[ ${#v} -ge 6 ]] && valeurs+=("$v"); done \
-      < <(sed -n "${l}p" "$f" | grep -oE '"[^"]{6,}"' | tr -d '"' | sed -E 's/^\$\{[^:}]*:([^}]*)\}$/\1/')
-  done
-  ((${#valeurs[@]})) && mapfile -t valeurs < <(printf '%s\n' "${valeurs[@]}" | sort -u)
-  info "${#valeurs[@]} valeur(s) interdite(s) de nexus-public chargée(s) (non affichées)"
-else
-  info "nexus-public absent ($NEXUS) : contrôle des valeurs interdites sauté"
-fi
+# Sans nexus-public, le contrôle des valeurs interdites est impossible : on refuse plutôt que de conclure « propre ».
+[[ -d "$NEXUS" ]] || echec "nexus-public introuvable ($NEXUS) : valeurs interdites non contrôlables ; donner HANGAR_NEXUS=<chemin de nexus-public>"
+for ref in "${INTERDITS[@]}"; do
+  f="$NEXUS/${ref%%:*}"; l="${ref##*:}"
+  [[ -f "$f" ]] || echec "fichier d'une valeur interdite introuvable dans nexus-public : ${ref%%:*} (mauvaise version de $NEXUS ?)"
+  n=0
+  while IFS= read -r v; do [[ ${#v} -ge 6 ]] && { valeurs+=("$v"); n=$((n + 1)); }; done \
+    < <(sed -n "${l}p" "$f" | grep -oE '"[^"]{6,}"' | tr -d '"' | sed -E 's/^\$\{[^:}]*:([^}]*)\}$/\1/')
+  ((n)) || echec "aucune valeur interdite lue à ${ref} (nexus-public a changé ?)"
+done
+mapfile -t valeurs < <(printf '%s\n' "${valeurs[@]}" | sort -u)
+info "${#valeurs[@]} valeur(s) interdite(s) de nexus-public chargée(s) (non affichées)"
+# Commits exemptés (empreinte complète de 40 caractères, une par ligne, suivie de sa raison).
+exemptes=" $(grep -oE '^[0-9a-f]{40}' "$EXEMPTES" 2>/dev/null | paste -sd' ' || true) "
 
 for depot in "${depots[@]}"; do
   depot="$(realpath "$depot")"; nomd="$(basename "$depot")"
@@ -81,8 +86,15 @@ for depot in "${depots[@]}"; do
     # Mot entier seulement : une valeur courte faite de lettres est aussi le début de mots courants (faux positifs).
     vre="(^|[^[:alnum:]_])$(sed -E 's/[][\.^$*+?(){}|\/]/\\&/g' <<<"$v")([^[:alnum:]_]|$)"
     if git -C "$depot" rev-parse -q --verify HEAD >/dev/null; then
-      while IFS= read -r c; do [[ -n "$c" ]] && trouve "$nomd : commit ${c:0:10} : valeur secrète par défaut de nexus-public"; done \
-        < <(git -C "$depot" log --all --format=%H --pickaxe-regex -S "$vre" 2>/dev/null || true)
+      while IFS= read -r c; do
+        [[ -n "$c" ]] || continue
+        # Le commit ajoute-t-il la valeur (ligne « + ») ? Un commit qui la retire seulement n'en publie pas.
+        git -C "$depot" show --format= --no-color --no-ext-diff -U0 "$c" 2>/dev/null | grep -E '^\+' | grep -E "$vre" >/dev/null || continue  # pas de -q : avec pipefail, SIGPIPE ferait échouer le test
+        if [[ "$exemptes" == *" $c "* ]]; then
+          info "$nomd : commit ${c:0:10} exempté par son empreinte ($(basename "$EXEMPTES"))"; continue
+        fi
+        trouve "$nomd : commit ${c:0:10} : valeur secrète par défaut de nexus-public"
+      done < <(git -C "$depot" log --all --format=%H --pickaxe-regex -S "$vre" 2>/dev/null || true)
     fi
   done
   # 3. Courriels hors plage (arbre de travail, puis toutes les versions de l'historique).

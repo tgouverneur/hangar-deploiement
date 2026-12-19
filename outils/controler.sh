@@ -9,13 +9,23 @@
 # - backend : outils/tester.sh du serveur s'il existe (PostgreSQL et MinIO de test, mvn verify), sinon ./mvnw -B verify
 #   (maven:3-eclipse-temurin-25 ; compile, tests, style et conformité au contrat que le projet branche sur verify) ;
 # - frontend : pour design-system/, prototype/ et la racine : npm ci, puis le script « check » (ou « controle ») du
-#   package.json s'il existe, sinon lint, test et build (node:22) ;
+#   package.json s'il existe, sinon lint, test et build (node:22). Le tout tourne sur une COPIE du dépôt (fichiers suivis
+#   et nouveaux non ignorés, dans .etat/) : le dépôt contrôlé n'est jamais modifié ; un fichier suivi que la construction
+#   régénère autrement (prototype/dist/index.html…) est un défaut « pas à jour », comparé et non réécrit ;
 # - deploiement : shellcheck, docker compose config, nginx -t, isolement statique, tests/*.sh.
+# Le dossier peut être relatif : il est rendu absolu (le script se lance de n'importe quel dossier).
 # Code 0 : tout passe ; 1 : la première étape en défaut est nommée.
 . "$(dirname "$0")/lib.sh"
 
 composant="${1:-}"; dossier="${2:-}"
+if [[ -n "$dossier" ]]; then
+  [[ -d "$dossier" ]] || echec "dossier introuvable : $dossier"
+  dossier="$(realpath "$dossier")"
+fi
 uidgid="$(id -u):$(id -g)"
+COPIES=()
+nettoyer_copies() { local c; for c in "${COPIES[@]}"; do rm -rf "$c"; done; }
+trap nettoyer_copies EXIT
 
 vocabulaire() {
   local d="$1" mots motif t n=0
@@ -63,7 +73,19 @@ controler_un() {
     frontend)
       [[ -f "$d/package.json" ]] || echec "$c : pas de package.json dans $d"
       mkdir -p "$DEPLOIEMENT/.etat/cache-npm"
-      local script sous
+      local script sous copie liste f differents=()
+      # Copie de travail : fichiers suivis et nouveaux non ignorés (comme ce qui serait commité).
+      # Un dossier par contrôle : deux contrôles en même temps ne se gênent pas ; supprimé en sortant.
+      mkdir -p "$DEPLOIEMENT/.etat"; copie="$(mktemp -d "$DEPLOIEMENT/.etat/controle-frontend.XXXXXX")"
+      COPIES+=("$copie")
+      liste="$(mktemp)"
+      if git -C "$d" rev-parse --git-dir >/dev/null 2>&1; then
+        git -C "$d" ls-files -z --cached --others --exclude-standard > "$liste"
+        (cd "$d" && xargs -0 -r -a "$liste" cp -a --parents -t "$copie" -- 2>/dev/null || true)
+      else
+        (cd "$d" && find . \( -name node_modules -o -name .angular -o -name .git \) -prune -o -type f -print0 > "$liste")
+        (cd "$d" && xargs -0 -r -a "$liste" cp -a --parents -t "$copie" --)
+      fi
       # Chaque projet npm du dépôt (racine, design-system/, prototype/) : son script « check » (ou « controle ») s'il
       # existe, sinon lint, test et build.
       script='npm ci --no-audit --no-fund && if npm run | grep -qE "^  check$"; then npm run check; '
@@ -73,11 +95,26 @@ controler_un() {
         [[ -f "$d/$sous/package.json" ]] || continue
         info "$c : projet $sous"
         docker run --rm -u "$uidgid" -e HOME=/tmp -e CI=true -e NG_CLI_ANALYTICS=false -e npm_config_cache=/cache \
-          -v "$DEPLOIEMENT/.etat/cache-npm:/cache" -v "$d:/src" -w "/src/$sous" "$IMG_NODE" sh -c "$script" \
-          || echec "$c ($sous) : installation, contrôles, tests ou construction en échec"
-      done ;;
+          -v "$DEPLOIEMENT/.etat/cache-npm:/cache" -v "$copie:/src" -w "/src/$sous" "$IMG_NODE" sh -c "$script" \
+          || { rm -f "$liste"; echec "$c ($sous) : installation, contrôles, tests ou construction en échec"; }
+      done
+      # Comparer (jamais écrire) : un fichier du dépôt que la construction a changé n'est pas à jour.
+      while IFS= read -r -d '' f; do
+        [[ -f "$d/$f" ]] || continue
+        if [[ ! -f "$copie/$f" ]] || ! cmp -s "$d/$f" "$copie/$f"; then differents+=("$f"); fi
+      done < "$liste"
+      rm -f "$liste"
+      if ((${#differents[@]})); then
+        for f in "${differents[@]}"; do erreur "fichier du dépôt pas à jour (la construction le régénère autrement) : $f"; done
+        echec "$c : ${#differents[@]} fichier(s) généré(s) pas à jour ; régénérer et committer (le dépôt n'a pas été modifié)"
+      fi
+      ok "$c : aucun fichier du dépôt modifié par la construction" ;;
     deploiement)
-      docker run --rm -v "$d:/m:ro" -w /m "$IMG_SHELLCHECK" -x -S warning outils/*.sh tests/*.sh || echec "$c : shellcheck"
+      # Liste des scripts faite dans le dépôt contrôlé (et non par le shell appelant, depuis son dossier courant).
+      local scripts=()
+      mapfile -t scripts < <(cd "$d" && find outils tests -maxdepth 1 -name '*.sh' -type f 2>/dev/null | sort)
+      ((${#scripts[@]})) || echec "$c : aucun script outils/*.sh ni tests/*.sh dans $d"
+      docker run --rm -v "$d:/m:ro" -w /m "$IMG_SHELLCHECK" -x -S warning "${scripts[@]}" || echec "$c : shellcheck"
       ok "shellcheck"
       local envf="$d/.env.example"
       HANGAR_PROJET=controle docker compose --project-directory "$d" -f "$d/docker-compose.yml" --env-file "$envf" config -q \
