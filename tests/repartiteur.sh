@@ -41,6 +41,7 @@ const nom = process.env.NOM;
 http.createServer((req, res) => {
   const rid = new URL(req.url, 'http://x').searchParams.get('id') || '-';
   fs.appendFileSync('/j/recu.log', `${nom} ${req.method} ${rid}\n`);
+  if (rid === 'entetes') fs.writeFileSync('/j/entetes.json', JSON.stringify(req.headers));
   req.resume();
   req.on('end', () => setTimeout(() => {
     res.writeHead(req.method === 'POST' ? 201 : 200, { 'content-type': 'text/plain' });
@@ -85,6 +86,19 @@ for c in "$id-backend-1" "$id-backend-2"; do
 done
 attendre 30 docker exec "$id-repartiteur" curl -fsS -o /dev/null http://127.0.0.1:8080/repartiteur/sante \
   || { echo "répartiteur pas prêt" >&2; exit 1; }
+
+# Adresse vue par le client (vérification de la vague 3) : derrière un port publié autre que 8080 (pile décalée,
+# démonstration D-021 sur 8888), le serveur doit construire ses liens absolus (downloadUrl…) avec ce port, pas 8080.
+docker exec "$id-repartiteur" curl -fsS -o /dev/null -H 'Host: hangar.example.org:8888' \
+  'http://127.0.0.1:8080/api/v1/essai?id=entetes' || { echo "requête d'en-têtes refusée" >&2; exit 1; }
+python3 - "$journal/entetes.json" <<'PY' || { echo "[repartiteur] ERREUR : en-têtes transmis au serveur" >&2; exit 1; }
+import json, sys
+h = json.load(open(sys.argv[1]))
+hote, port = h.get("x-forwarded-host"), h.get("x-forwarded-port")
+ok = hote == "hangar.example.org:8888" and port in (None, "8888")
+print(f"[repartiteur] adresse transmise : X-Forwarded-Host={hote} X-Forwarded-Port={port} ({'OK' if ok else 'liens faux'})", file=sys.stderr)
+sys.exit(0 if ok else 1)
+PY
 
 docker run -d --name "$id-client" --network "$reseau" -v "$journal:/j:ro" "$IMG_NODE" node /j/client.js >/dev/null
 sleep 3
