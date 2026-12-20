@@ -9,3 +9,5 @@ GET {{base}}/repository/maven-central/.meta/prefixes.txt
 [BasicAuth]
 {{utilisateur}}: {{mot_de_passe}}
 HTTP 404
+[Asserts]
+header "Content-Type" contains "text/html"

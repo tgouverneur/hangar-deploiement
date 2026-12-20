@@ -24,6 +24,8 @@ retry-interval: 200
 <html><body>pas un jar</body></html>
 ```
 HTTP 400
+[Asserts]
+body contains "lib.jar"
 
 POST {{base}}/api/v1/repositories
 X-XSRF-TOKEN: {{xsrf}}
@@ -43,6 +45,8 @@ retry-interval: 200
 <html><body>pas un jar</body></html>
 ```
 HTTP 201
+[Asserts]
+status == 201
 
 DELETE {{base}}/api/v1/repositories/{{n}}
 X-XSRF-TOKEN: {{xsrf}}

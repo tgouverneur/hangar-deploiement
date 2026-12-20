@@ -19,15 +19,23 @@ If-None-Match: {{etag}}
 [BasicAuth]
 {{utilisateur}}: {{mot_de_passe}}
 HTTP 304
+[Asserts]
+bytes count == 0
+header "ETag" == "{{etag}}"
 
 GET {{base}}/repository/demo-raw/docs/guide.txt
 If-Modified-Since: {{lm}}
 [BasicAuth]
 {{utilisateur}}: {{mot_de_passe}}
 HTTP 304
+[Asserts]
+bytes count == 0
+header "ETag" == "{{etag}}"
 
 GET {{base}}/repository/demo-raw/docs/guide.txt
 If-None-Match: "autre"
 [BasicAuth]
 {{utilisateur}}: {{mot_de_passe}}
 HTTP 200
+[Asserts]
+bytes count > 0

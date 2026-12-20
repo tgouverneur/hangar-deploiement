@@ -15,7 +15,8 @@
 # dans un navigateur (outillage : <preuves>/package.json, playwright.config.ts, aide-ecrans.ts ; npm ci une fois).
 # Aucun résultat enregistré n'est cru : tout est rejoué. Variables Hurl : base, mailpit (API de Mailpit de la pile, pour lire
 # un courriel envoyé), docker_debut (premier port docker publié par la pile ; HANGAR_PORT_DOCKER_DEBUT pour les preuves
-# d'écran), utilisateur, mot_de_passe, s3_cle et s3_secret (MinIO de la pile ; secrets, masqués).
+# d'écran), docker_prefixe (même début / 100 : http://127.0.0.1:{{docker_prefixe}}<deux derniers chiffres du port interne>),
+# utilisateur, mot_de_passe, s3_cle et s3_secret (MinIO de la pile ; secrets, masqués).
 # Refusé : une fonction livrée sans preuve ; une preuve sans réponse attendue (« HTTP <code> ») ou sans [Asserts] ;
 # une preuve d'écran sans expect( ; une preuve dont une assertion échoue. Identifiants : HANGAR_DEMO_UTILISATEUR / HANGAR_DEMO_MOT_DE_PASSE (.env),
 # passés en secret (masqués dans les journaux).
@@ -90,6 +91,12 @@ ecran() {
     -v "$PREUVES:/p" -w /p "$IMG_PLAYWRIGHT" npx playwright test --config playwright.config.ts "$(basename "$(dirname "$p")")/$(basename "$p")" >&2
 }
 
+# Dépôts docker : port de l'hôte = début de la plage publiée (multiple de 100) + deux derniers chiffres du port interne
+# (18000-18099) ; une preuve docker écrit http://127.0.0.1:{{docker_prefixe}}<deux chiffres>.
+debut_docker="$(valeur_env HANGAR_PORT_DOCKER_DEBUT 18000)"
+((debut_docker % 100 == 0)) || echec "HANGAR_PORT_DOCKER_DEBUT ($debut_docker) doit être un multiple de 100 pour les preuves docker"
+docker_prefixe=$((debut_docker / 100))
+
 defauts=()
 for f in "${fonctions[@]}"; do
   shopt -s nullglob; preuves=("$PREUVES/$f"/*.hurl); ecrans=("$PREUVES/$f"/*.spec.ts); shopt -u nullglob
@@ -107,6 +114,7 @@ for f in "${fonctions[@]}"; do
     if docker run --rm --network host -v "$(dirname "$p"):/p:ro" "$IMG_HURL" --test \
          --variable "base=$BASE" --variable "mailpit=http://127.0.0.1:$(valeur_env HANGAR_PORT_MAILPIT 8025)" \
          --variable "utilisateur=$(valeur_env HANGAR_DEMO_UTILISATEUR)" --variable "docker_debut=$(valeur_env HANGAR_PORT_DOCKER_DEBUT 18000)" \
+         --variable "docker_prefixe=$docker_prefixe" \
          --secret "mot_de_passe=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
          --secret "s3_cle=$(valeur_env HANGAR_S3_ACCESS_KEY)" --secret "s3_secret=$(valeur_env HANGAR_S3_SECRET_KEY)" \
          "/p/$(basename "$p")" >&2; then

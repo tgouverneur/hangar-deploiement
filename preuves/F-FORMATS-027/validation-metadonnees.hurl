@@ -23,6 +23,8 @@ retry-interval: 200
 <metadata><groupId>com.autre</groupId><artifactId>preuve</artifactId></metadata>
 ```
 HTTP 400
+[Asserts]
+body contains "com.autre"
 
 PUT {{base}}/repository/{{n}}/com/example/preuve/maven-metadata.xml
 Content-Type: application/xml
@@ -32,6 +34,8 @@ Content-Type: application/xml
 pas du xml
 ```
 HTTP 400
+[Asserts]
+body contains "maven-metadata.xml"
 
 DELETE {{base}}/api/v1/repositories/{{n}}
 X-XSRF-TOKEN: {{xsrf}}
