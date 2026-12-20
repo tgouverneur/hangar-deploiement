@@ -14,9 +14,11 @@
 # celles données par --fonction. Preuves : <preuves>/<F-…>/*.hurl (défaut : hangar-deploiement/preuves), jouées par Hurl,
 # qui envoie les requêtes et vérifie les réponses ; et <preuves>/<F-…>/*.spec.ts, preuves d'écran jouées par Playwright
 # dans un navigateur (outillage : <preuves>/package.json, playwright.config.ts, aide-ecrans.ts ; npm ci une fois).
-# Une passe = UN conteneur Hurl pour toutes les preuves API (--jobs, défaut 1 : elles changent des réglages communs) puis
-# UN conteneur Playwright pour toutes les preuves d'écran (--workers en parallèle, défaut 4) ; une preuve d'écran qui
-# porte la ligne « // preuve: seule » est jouée après les autres, seule (même conteneur, --workers=1). Le résultat de
+# Une passe = UN conteneur Hurl pour toutes les preuves API (--jobs, défaut 1) puis UN conteneur Playwright pour toutes
+# les preuves d'écran (--workers, défaut 1). En parallèle (--workers 4, --jobs 4), les preuves se gênent : elles
+# changent des réglages communs de la pile (gel, sessions de l'administrateur, tâches) ; essai du 2026-12-21 sur
+# TRAITEMENTS et ses dépendants : 401 et 503 qui n'apparaissent pas en série. Réservé à un lot de preuves indépendantes ;
+# une preuve d'écran qui porte la ligne « // preuve: seule » est alors jouée après les autres, seule (même conteneur). Le résultat de
 # chaque preuve est lu dans les rapports JSON de Hurl et de Playwright : une preuve absente du rapport est en défaut.
 # Aucun résultat enregistré n'est cru : tout est rejoué. Variables Hurl : base, mailpit (API de Mailpit de la pile, pour lire
 # un courriel envoyé), docker_debut (premier port docker publié par la pile ; HANGAR_PORT_DOCKER_DEBUT pour les preuves
@@ -29,7 +31,7 @@
 . "$(dirname "$0")/lib.sh"
 
 PREUVES="$DEPLOIEMENT/preuves"; ANALYSE="$HANGAR_RACINE/hangar-analysis"; BASE=""; demandees=(); modules=(); ECHANTILLON=0
-DEPENDANTS=1; WORKERS=4; JOBS=1
+DEPENDANTS=1; WORKERS=1; JOBS=1
 while (($#)); do
   case "$1" in
     --fonction) demandees+=("$2"); shift ;;
