@@ -11,6 +11,9 @@
 #    unique départagée entre les deux (un 201, un 400) ; état d'un distant bloqué partagé ; suppression vue par l'autre.
 # 2 ter. contenu-ra.py (rattrapage A, CONTENU) : étiquette créée, posée, supprimée sur l'une, vue par l'autre en 2 s ; même nom
 #    créé en même temps sur les deux (un 201, un 409) ; paquet npm publié sur l'une, dans le contenu de l'autre (D-023).
+# 2 quater. formats-ra.py (rattrapage A, FORMATS) : envoi docker par morceaux réparti sur les deux instances ; deux paquets
+#    apt envoyés en même temps, un par instance, listés tous les deux, même Release servi ; même version npm publiée en même
+#    temps sur les deux (un 200, un 403).
 # 3. arret.py, par le répartiteur : 8 lecteurs et 3 écrivains pendant `docker stop` (arrêt propre) de backend-1 :
 #    aucune requête perdue, session gardée ; l'instance est relancée ensuite.
 # Comptes : ceux de la démonstration ([demo]) ; mot de passe administrateur : HANGAR_ADMIN_PASSWORD (.env).
@@ -22,6 +25,8 @@ docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -I
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/vague2.py "$mdp" || echec "X-002 : vague 2 en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/vague3.py "$mdp" || echec "X-002 : vague 3 en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/contenu-ra.py "$mdp" || echec "X-002 : rattrapage A (CONTENU) en défaut"
+docker run --rm --network "${p}_interne" -v "$ici:/x:ro" -v "$ici/../../F-FORMATS-044:/apt:ro" "$IMG_PYTHON" python -u -I /x/formats-ra.py "$mdp" /apt/apt.hurl \
+  || echec "X-002 : rattrapage A (FORMATS) en défaut"
 python3 -I "$ici/arret.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "${p}-backend-1-1" || echec "X-002 : arrêt propre en défaut"
 attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://backend-1:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "backend-1 ne revient pas"
 ok "X-002 : grappe et arrêt propre"
