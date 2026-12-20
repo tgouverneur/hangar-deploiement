@@ -5,6 +5,8 @@ POST {{base}}/api/v1/session
 HTTP 200
 [Captures]
 xsrf: cookie "XSRF-TOKEN"
+[Asserts]
+jsonpath "$.authenticated" == true
 
 POST {{base}}/api/v1/repositories
 X-XSRF-TOKEN: {{xsrf}}
@@ -29,6 +31,8 @@ PUT {{base}}/api/v1/repositories/{{n}}
 X-XSRF-TOKEN: {{xsrf}}
 {"name": "{{n}}", "format": "raw", "kind": "hosted", "online": true, "storage": {"name": "default", "checkContentType": false}, "hosted": {"uploadPolicy": "DENY"}, "raw": {"contentDisposition": "INLINE"}}
 HTTP 200
+[Asserts]
+jsonpath "$.hosted.uploadPolicy" == "DENY"
 
 PUT {{base}}/repository/{{n}}/b.txt
 [BasicAuth]

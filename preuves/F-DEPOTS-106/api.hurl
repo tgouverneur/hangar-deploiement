@@ -5,6 +5,8 @@ POST {{base}}/api/v1/session
 HTTP 200
 [Captures]
 xsrf: cookie "XSRF-TOKEN"
+[Asserts]
+jsonpath "$.authenticated" == true
 
 POST {{base}}/api/v1/repositories
 X-XSRF-TOKEN: {{xsrf}}
@@ -24,6 +26,8 @@ HTTP 204
 
 GET {{base}}/api/v1/repositories/{{n}}
 HTTP 404
+[Asserts]
+header "Content-Type" contains "json"
 
 DELETE {{base}}/api/v1/repositories/{{n}}
 X-XSRF-TOKEN: {{xsrf}}
