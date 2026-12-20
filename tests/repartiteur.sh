@@ -23,6 +23,12 @@ docker run --rm -v "$conf:/etc/nginx/nginx.conf:ro" \
   --add-host backend-1:127.0.0.1 --add-host backend-2:127.0.0.1 --add-host frontend-1:127.0.0.1 --add-host frontend-2:127.0.0.1 \
   "$IMG_NGINX" nginx -t -q >/dev/null 2>&1 || { echo "nginx -t en échec" >&2; exit 1; }
 
+# Une réponse du serveur (502 d'un distant injoignable, 503 du gel) n'est pas une panne d'instance : avec max_fails=1,
+# la compter mettait les deux instances hors service 5 s (vagues 2 et rattrapage A).
+if grep -qE '^\s*proxy_next_upstream\s[^;]*http_50[0-9]' "$conf"; then
+  echo "proxy_next_upstream compte une réponse 5xx du serveur comme une panne d'instance (X-002)" >&2; exit 1
+fi
+
 [[ "${HANGAR_ESSAI_ARRET:-1}" == 0 ]] && exit 0
 
 # --- Arrêt brutal sous charge -------------------------------------------------------------------------------------

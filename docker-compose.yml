@@ -39,6 +39,9 @@ x-serveur: &serveur
     HANGAR_SMTP_HOST: mailpit
     HANGAR_SMTP_PORT: "1025"
     HANGAR_OIDC_ISSUER: http://keycloak:8080/realms/hangar
+    # RG-DEPOTS-051 : la plage docker 18000-18099 du répartiteur est publiée à partir de ce port ; l'adresse docker montrée
+    # aux clients en tient compte (pile décalée, démonstration D-021).
+    HANGAR_DOCKER_PUBLISHED_PORT_FIRST: ${HANGAR_PORT_DOCKER_DEBUT:-18000}
     # Seule sortie : le mandataire filtrant (D-003).
     HTTP_PROXY: http://sortie:3128
     HTTPS_PROXY: http://sortie:3128
