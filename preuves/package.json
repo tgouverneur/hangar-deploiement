@@ -1,0 +1,8 @@
+{
+  "name": "hangar-preuves-ecrans",
+  "private": true,
+  "description": "Preuves d'écran (Playwright), jouées par outils/rejouer-preuves.sh contre la pile.",
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
