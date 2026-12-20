@@ -1,7 +1,7 @@
-// F-SECURITE-064 : preuve d'écran (Playwright), contre la pile. Change my password : mot de passe actuel puis nouveau deux fois ; le nouveau ouvre une session.
+// F-SECURITE-064 : preuve d'écran (Playwright), contre la pile. Change my password : nouveau deux fois, puis mot de passe actuel dans la fenêtre de confirmation de la coquille ; le nouveau ouvre une session.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 
-test('Change my password : mot de passe actuel puis nouveau deux fois ; le nouveau ouvre une session', async ({ page }) => {
+test('Change my password : nouveau deux fois, puis mot de passe actuel dans la fenêtre de confirmation de la coquille ; le nouveau ouvre une session', async ({ page }) => {
   const ctx = await api();
   const id = unique('e64');
   const role = unique('r64');
@@ -13,10 +13,13 @@ test('Change my password : mot de passe actuel puis nouveau deux fois ; le nouve
   await connecter(page, id, 'preuve-preuve', '/account');
   await page.getByRole('button', { name: 'Change password' }).click();
   const d = page.getByRole('dialog', { name: 'Change password' });
-  await d.getByLabel('Current password').fill('preuve-preuve');
   await d.getByLabel('New password').fill('nouveau-nouveau');
   await d.getByLabel('Confirm password').fill('nouveau-nouveau');
   await d.getByRole('button', { name: 'Change password' }).click();
+  const c = page.getByRole('dialog', { name: 'Confirm your password' });
+  await c.getByRole('textbox', { name: 'Password', exact: true }).fill('preuve-preuve');
+  await page.keyboard.press('Enter');
+  await expect(c).toHaveCount(0);
   await expect(d).toHaveCount(0);
   const essai = await (await import('@playwright/test')).request.newContext({ baseURL: process.env['BASE_URL'],
     extraHTTPHeaders: { Authorization: `Basic ${Buffer.from(`${id}:nouveau-nouveau`).toString('base64')}` } });
