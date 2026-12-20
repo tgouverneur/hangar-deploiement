@@ -176,6 +176,25 @@
       ]
     },
     {
+      "nom": "COQUILLE : capacité « Page banners », bandeau du haut (C35, F-COQUILLE-021, F-COQUILLE-048)",
+      "methode": "POST",
+      "chemin": "/api/v1/capabilities",
+      "corps": {
+        "typeId": "page-banners",
+        "notes": null,
+        "properties": {
+          "showTopBanner": "true",
+          "topBannerHtml": "<b>Test</b> <img src=\"$baseUrl/logo.svg\">",
+          "showBottomBanner": "false",
+          "bottomBannerHtml": ""
+        }
+      },
+      "attendu": [
+        201,
+        409
+      ]
+    },
+    {
       "nom": "état des écrans (F-COQUILLE-008) : réglages, utilisateur, santé",
       "methode": "GET",
       "chemin": "/api/v1/ui/state",
