@@ -1484,6 +1484,73 @@
       "attendu": [
         200
       ]
+    },
+    {
+      "nom": "STOCKAGE : stockage File demo-move (cible du déplacement de demo-raw)",
+      "methode": "POST",
+      "chemin": "/api/v1/storages",
+      "corps": {
+        "kind": "file",
+        "name": "demo-move",
+        "usageAlert": null,
+        "file": {
+          "path": "demo-move"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : tâche « Move demo-raw to demo-move » (Repository - change storage, à la demande)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "repository.move",
+        "name": "Move demo-raw to demo-move",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {
+          "moveRepositoryName": "demo-raw",
+          "moveTargetBlobstore": "demo-move"
+        },
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : tâche « Remove demo-m2 from demo-group » (Storage - remove a group member, à la demande)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "blobstore.group.remove-member",
+        "name": "Remove demo-m2 from demo-group",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {
+          "blobstoreName": "demo-group",
+          "memberName": "demo-m2"
+        },
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
     }
   ],
   "controle": {
