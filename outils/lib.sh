@@ -21,7 +21,7 @@ DEPOTS_APPLICATION=(hangar-backend hangar-frontend hangar-contrats hangar-deploi
 # Images des outils : versions figées.
 IMG_ALPINE="alpine:3.21.3"
 IMG_REDOCLY="redocly/cli:1.34.3"
-IMG_PRISM="stoplight/prism:5.14.2"
+IMG_PRISM="stoplight/prism:5.15.10"  # D-015
 IMG_HURL="ghcr.io/orange-opensource/hurl:6.1.1"
 IMG_PLAYWRIGHT="mcr.microsoft.com/playwright:v1.66.1-noble"
 IMG_PYTHON="python:3.12-slim"

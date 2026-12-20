@@ -121,8 +121,8 @@ ok "types générés : $(cd "$ETAT/types" && ls | tr '\n' ' ')"
 if ((FAUX)); then
   for m in "${modules[@]}"; do
     nom="hangar-outils-prism-$$"
-    docker run -d --rm --name "$nom" -v "$ETAT/json:/in:ro" "$IMG_PRISM" mock -h 0.0.0.0 "/in/${m%.yaml}.json" >/dev/null
-    if attendre 30 sh -c "docker logs $nom 2>&1 | grep -q 'Prism is listening'"; then
+    docker run -d --rm --name "$nom" -v "$ETAT/json:/in:ro" "$IMG_PRISM" mock -m false -h 0.0.0.0 "/in/${m%.yaml}.json" >/dev/null
+    if attendre 90 sh -c "docker logs $nom 2>&1 | grep -q 'Prism is listening'"; then
       ok "$m : faux serveur démarré"
       docker rm -f "$nom" >/dev/null
     else
