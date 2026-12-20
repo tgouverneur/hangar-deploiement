@@ -19,5 +19,8 @@ accès invité actif) : lancer `[demo]` avant sur une pile neuve. Les preuves qu
 
 Écrites par le vérificateur (12-verification). Socle : session (`F-COQUILLE-004`, `-005`, `-013`). Vague 1 : SOCLE,
 SECURITE, COQUILLE. Vague 2 : TRAITEMENTS, ADMIN, STOCKAGE (une fonction proche d'une autre reprend parfois son parcours,
-en le disant en première ligne). Une preuve qui échoue en chemin peut laisser sa donnée (tâche, stockage, gel) : la
-supprimer avant de rejouer (deux tâches aux mêmes réglages sont refusées). Exigences : `exigences/X-002/rejouer.sh`.
+en le disant en première ligne). Vague 3 : DEPOTS, FORMATS, CONTENU ; aides `aide-depots.ts` (dépôt d'essai, envoi raw et maven par
+l'API, lecture du journal d'audit des deux instances) ; les preuves des formats jouent le client (Basic sur /repository/, comme
+mvn, curl, twine, ChartMuseum) ; deux preuves lisent Maven Central par un proxy (F-FORMATS-031, -052 ; registre public permis
+par D-003). Une preuve qui échoue en chemin peut laisser sa donnée (tâche, stockage, gel) : la
+supprimer avant de rejouer (deux tâches aux mêmes réglages sont refusées). Exigences : `exigences/X-002/rejouer.sh` (dont `vague3.py`).
