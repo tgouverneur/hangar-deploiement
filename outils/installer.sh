@@ -44,15 +44,9 @@ for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do
     info "clonage de $nom"
     timeout 300 git clone -q --recurse-submodules -b main "$HANGAR_GIT_BASE/$nom.git" "$dir" || echec "clonage de $nom impossible"
   elif ((MAJ)) && [[ -d "$dir/.git" ]]; then
-    branche="$(git -C "$dir" branch --show-current)"
-    if [[ "$branche" == main && -z "$(git -C "$dir" status --porcelain)" ]]; then
-      timeout 120 git -C "$dir" pull -q --ff-only || echec "mise à jour de $nom impossible (git pull --ff-only)"
-      # Le serveur embarque les contrats en sous-module : git pull ne le suit pas (défaut vu en vague 1).
-      timeout 120 git -C "$dir" submodule update -q --init --recursive || echec "mise à jour des sous-modules de $nom impossible"
-      info "$nom à jour ($(git -C "$dir" rev-parse --short HEAD))"
-    else
-      info "$nom non mis à jour (branche ${branche:-détachée}, ou modifications locales) : laissé tel quel"
-    fi
+    # Avance rapide de main et sous-modules (contrats du serveur) : outils/lib.sh, essai tests/installer-maj.sh.
+    code=0; maj_depot "$dir" || code=$?
+    ((code != 1)) || echec "mise à jour de $nom impossible"
   fi
   [[ -f "$dir/Dockerfile" ]] || echec "$nom n'a pas de Dockerfile à sa racine ($dir) : impossible de construire son image"
 done
