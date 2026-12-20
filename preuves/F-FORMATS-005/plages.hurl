@@ -1,0 +1,45 @@
+# F-FORMATS-005 : téléchargements partiels (Range) : bytes=0-3 → 206 et les 4 premiers octets, Content-Range ; plage
+# impossible → 416.
+POST {{base}}/api/v1/session
+{"username": "{{utilisateur}}", "password": "{{mot_de_passe}}"}
+HTTP 200
+[Captures]
+xsrf: cookie "XSRF-TOKEN"
+
+POST {{base}}/api/v1/repositories
+X-XSRF-TOKEN: {{xsrf}}
+{"name": "preuve-{{newUuid}}", "format": "raw", "kind": "hosted", "online": true, "storage": {"name": "default", "checkContentType": false}, "hosted": {"uploadPolicy": "ALLOW"}, "raw": {"contentDisposition": "INLINE"}}
+HTTP 201
+[Captures]
+n: jsonpath "$.name"
+
+PUT {{base}}/repository/{{n}}/a.txt
+Content-Type: text/plain
+[BasicAuth]
+{{utilisateur}}: {{mot_de_passe}}
+[Options]
+retry: 30
+retry-interval: 200
+```
+0123456789
+```
+HTTP 201
+
+GET {{base}}/repository/{{n}}/a.txt
+Range: bytes=0-3
+[BasicAuth]
+{{utilisateur}}: {{mot_de_passe}}
+HTTP 206
+[Asserts]
+body == "0123"
+header "Content-Range" == "bytes 0-3/11"
+
+GET {{base}}/repository/{{n}}/a.txt
+Range: bytes=50-60
+[BasicAuth]
+{{utilisateur}}: {{mot_de_passe}}
+HTTP 416
+
+DELETE {{base}}/api/v1/repositories/{{n}}
+X-XSRF-TOKEN: {{xsrf}}
+HTTP 204
