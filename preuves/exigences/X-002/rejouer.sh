@@ -3,7 +3,10 @@
 # 1. grappe.py, sur le réseau interne de la pile, appelle backend-1 et backend-2 directement : session reconnue par
 #    l'autre instance ; droits, accès invité et privilèges vus par l'autre en 5 s ; compte désactivé : session refusée
 #    par l'autre (Q-SECURITE-007) ; déconnexion et secret de session réinitialisés valent pour les deux.
-# 2. arret.py, par le répartiteur : 8 lecteurs et 3 écrivains pendant `docker stop` (arrêt propre) de backend-1 :
+# 2. vague2.py (TRAITEMENTS, ADMIN, STOCKAGE), sur le réseau interne : capacité, niveau de journalisation, courriel, stockage
+#    vus par l'autre instance en 5 s ; gel posé sur l'une, refusé par l'autre ; tâche créée sur l'une, lancée par l'autre ;
+#    tâche chaque minute exécutée une seule fois par minute pour la grappe (3 min).
+# 3. arret.py, par le répartiteur : 8 lecteurs et 3 écrivains pendant `docker stop` (arrêt propre) de backend-1 :
 #    aucune requête perdue, session gardée ; l'instance est relancée ensuite.
 # Comptes : ceux de la démonstration ([demo]) ; mot de passe administrateur : HANGAR_ADMIN_PASSWORD (.env).
 # Code 0 : tout passe.
@@ -11,6 +14,7 @@
 p="$(projet)"; ici="$(cd "$(dirname "$0")" && pwd)"
 mdp="$(valeur_env HANGAR_ADMIN_PASSWORD)"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -I /x/grappe.py "$mdp" || echec "X-002 : grappe en défaut"
+docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/vague2.py "$mdp" || echec "X-002 : vague 2 en défaut"
 python3 -I "$ici/arret.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "${p}-backend-1-1" || echec "X-002 : arrêt propre en défaut"
 attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://backend-1:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "backend-1 ne revient pas"
 ok "X-002 : grappe et arrêt propre"

@@ -5,8 +5,8 @@
 #
 # Défaut du dossier : <racine>/hangar-<composant> (deploiement : ce dépôt). Dans Docker uniquement.
 # - vocabulaire (tous) : aucun mot de outils/mots-interdits.txt dans ce que l'écran affiche ;
-# - textes de l'origine (frontend, D-019) : aucun texte des fichiers de traduction (src/i18n/*.json) identique à un texte
-#   de nexus-public (outils/textes-origine.py, image python ; nexus-public : $HANGAR_NEXUS, sinon le premier
+# - textes de l'origine (D-019) : aucun texte des fichiers de traduction (frontend, src/i18n/*.json), des messages du
+#   serveur (backend, src/main/java/**/*.java) ni des contrats (contrats, *.yaml) identique à un texte de nexus-public (outils/textes-origine.py, image python ; nexus-public : $HANGAR_NEXUS, sinon le premier
 #   nexus-public trouvé en remontant depuis ce dépôt ; introuvable : échec, jamais « conforme » sans comparaison) ;
 # - contrats : outils/verifier-contrat.sh ;
 # - backend : outils/tester.sh du serveur s'il existe (PostgreSQL et MinIO de test, mvn verify), sinon ./mvnw -B verify
@@ -60,12 +60,16 @@ textes_origine() {
     for _ in 1 2 3 4 5; do r="$(dirname "$r")"; [[ -d "$r/nexus-public/public" ]] && { nexus="$r/nexus-public"; break; }; done
   fi
   [[ -n "$nexus" && -d "$nexus/public" ]] || { erreur "nexus-public introuvable (HANGAR_NEXUS) : textes de l'écran non comparés (D-019)"; return 1; }
-  shopt -s nullglob; for f in "$d"/src/i18n/*.json; do fichiers+=("/d/${f#"$d"/}"); done; shopt -u nullglob
-  ((${#fichiers[@]})) || { ok "textes de l'origine : aucun fichier de traduction"; return 0; }
+  # Les messages du serveur et ceux du contrat s'affichent tels quels à l'écran : comparés comme les traductions.
+  shopt -s nullglob; for f in "$d"/src/i18n/*.json "$d"/*.yaml; do fichiers+=("/d/${f#"$d"/}"); done; shopt -u nullglob
+  if [[ -d "$d/src/main/java" ]]; then
+    while IFS= read -r f; do fichiers+=("/d/${f#"$d"/}"); done < <(find "$d/src/main/java" -name '*.java' | sort)
+  fi
+  ((${#fichiers[@]})) || { ok "textes de l'origine : aucun texte à comparer"; return 0; }
   docker run --rm -u "$uidgid" -v "$nexus:/nexus:ro" -v "$d:/d:ro" -v "$OUTILS:/o:ro" "$IMG_PYTHON" \
     python -I /o/textes-origine.py /nexus "${fichiers[@]}" --permis /o/textes-origine-permis.txt \
-    || { erreur "texte(s) de l'écran identique(s) à nexus-public : à reformuler (D-019)"; return 1; }
-  ok "textes de l'origine : aucun texte de l'écran recopié (D-019)"
+    || { erreur "texte(s) identique(s) à nexus-public : à reformuler (D-019)"; return 1; }
+  ok "textes de l'origine : aucun texte recopié (D-019)"
 }
 
 controler_un() {
@@ -75,9 +79,11 @@ controler_un() {
   vocabulaire "$d" || echec "$c : vocabulaire"
   case "$c" in
     contrats)
+      textes_origine "$d" || echec "$c : textes de l'origine (D-019)"
       "$OUTILS/verifier-contrat.sh" --contrats "$d" || echec "$c : contrat" ;;
     backend)
       [[ -f "$d/pom.xml" ]] || echec "$c : pas de pom.xml dans $d"
+      textes_origine "$d" || echec "$c : textes de l'origine (D-019)"
       # Le serveur fournit sa propre commande de contrôle (PostgreSQL et MinIO de test, mvn verify, nettoyage).
       if [[ -x "$d/outils/tester.sh" ]]; then
         HANGAR_TEST_PROJET="${HANGAR_TEST_PROJET:-controle-backend}" "$d/outils/tester.sh" \

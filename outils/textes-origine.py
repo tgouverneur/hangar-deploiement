@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """D-019 : aucun texte de nexus-public recopié dans ce que l'écran affiche.
 
-    textes-origine.py <nexus-public> <fichier de traduction JSON>... [--permis <fichier>]
+    textes-origine.py <nexus-public> <fichier>... [--permis <fichier>]
+
+Fichiers comparés : traduction JSON (valeurs) ; Java (chaînes, y compris celles faites de morceaux concaténés,
+« "Task " + id + " is not running." ») ; YAML d'un contrat (valeurs des clés message, detail, title, label, helpText,
+summary, et textes entre `…` des descriptions). Les messages du serveur s'affichent tels quels à l'écran : ils sont
+comparés comme les traductions (vérification de la vague 2).
 
 Compare chaque texte des fichiers de traduction (valeurs JSON) aux textes de l'interface et des messages de nexus-public
 (chaînes des .js, .jsx, .ts, .tsx, .java ; valeurs des .properties), sous public/, sans baseapp-debug.js, thirdparty/ ni
@@ -62,6 +67,38 @@ def feuilles(o, cle=''):
         yield cle, o
 
 
+JAVA_SEQ = re.compile(r'"((?:[^"\\\n]|\\.)*)"((?:\s*\+\s*[^;"+]+?\s*\+\s*"(?:[^"\\\n]|\\.)*")*)')
+JAVA_PART = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+
+
+def textes_java(f):
+    t = open(f, encoding='utf-8', errors='ignore').read()
+    for m in JAVA_SEQ.finditer(t):
+        morceaux = [m.group(1)] + JAVA_PART.findall(m.group(2) or '')
+        yield f'ligne {t.count(chr(10), 0, m.start()) + 1}', ' {} '.join(morceaux)
+
+
+YAML_CLE = re.compile(r'^\s*-?\s*(message|detail|title|label|helpText|summary):\s*[\'"]?(.+?)[\'"]?\s*$')
+
+
+def textes_yaml(f):
+    """Lecture ligne à ligne (sans bibliothèque YAML : l'image python de [controler] n'en a pas)."""
+    for n, ligne in enumerate(open(f, encoding='utf-8'), 1):
+        m = YAML_CLE.match(ligne)
+        if m:
+            yield f'ligne {n}', m.group(2)
+        for s in re.findall(r'`([^`]{12,400})`', ligne):
+            yield f'ligne {n}', s
+
+
+def textes_de(f):
+    if f.endswith('.java'):
+        return textes_java(f)
+    if f.endswith(('.yaml', '.yml')):
+        return textes_yaml(f)
+    return feuilles(json.load(open(f, encoding='utf-8')))
+
+
 def main(args):
     permis_f = None
     if '--permis' in args:
@@ -77,7 +114,7 @@ def main(args):
     origine = textes_origine(nexus)
     trouves = 0
     for f in fichiers:
-        for cle, v in feuilles(json.load(open(f, encoding='utf-8'))):
+        for cle, v in textes_de(f):
             n = norm(v)
             if assez_long(n) and n in origine and n not in permis:
                 trouves += 1
