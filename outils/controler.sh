@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # [controler] Un composant compile, ses tests passent, il respecte le contrat, le style et le vocabulaire.
 #
-#   outils/controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>]
+#   outils/controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>] [--module <M>]… [--sans-dependants]
 #
+# --module M (D-024, D-025 ; répétable) : seulement les tests du module M et des modules qui dépendent de M (colonne
+# « Dépend de » de hangar-analysis/modules/MODULES.md ; --sans-dependants : M seul). Backend : les classes de test des
+# paquets be.civadis.hangar.<m> de ces modules, plus be.civadis.hangar.raccords (essais entre modules), par -Dtest
+# (compilation et contrôles de verify inchangés). Frontend : seul le projet racine (design-system/ et prototype/ ne
+# sont pas ceux d'un module), avec tous ses contrôles et construction, mais les tests unitaires limités (ng test --include)
+# à src/app/features/<m>/ (COQUILLE : core, shell, pages, shared, features/session et src/app/*.spec.ts) ; aucun dossier
+# pour ces modules : tous les tests. Contrats et deploiement : contrôlés en entier (rapides). Sans --module : tout.
 # Défaut du dossier : <racine>/hangar-<composant> (deploiement : ce dépôt). Dans Docker uniquement.
 # - vocabulaire (tous) : aucun mot de outils/mots-interdits.txt dans ce que l'écran affiche ;
 # - textes de l'origine (D-019) : aucun texte des fichiers de traduction (frontend, src/i18n/*.json), des messages du
@@ -20,7 +27,47 @@
 # Code 0 : tout passe ; 1 : la première étape en défaut est nommée.
 . "$(dirname "$0")/lib.sh"
 
-composant="${1:-}"; dossier="${2:-}"
+composant=""; dossier=""; demandes=(); DEPENDANTS=1; MODULES=()
+while (($#)); do
+  case "$1" in
+    --module) [[ "${2:-}" =~ ^[A-Z0-9]{2,12}$ ]] || echec "module invalide : ${2:-}"; demandes+=("$2"); shift ;;
+    --sans-dependants) DEPENDANTS=0 ;;
+    -*) echec "option inconnue : $1" ;;
+    *) if [[ -z "$composant" ]]; then composant="$1"; elif [[ -z "$dossier" ]]; then dossier="$1"; else echec "argument en trop : $1"; fi ;;
+  esac
+  shift
+done
+if ((${#demandes[@]})); then
+  if ((DEPENDANTS)); then
+    mapfile -t MODULES < <(modules_impactes "$HANGAR_RACINE/hangar-analysis" "${demandes[@]}") || true
+    ((${#MODULES[@]})) || echec "modules introuvables dans hangar-analysis/modules/MODULES.md : ${demandes[*]}"
+  else
+    modules_impactes "$HANGAR_RACINE/hangar-analysis" "${demandes[@]}" >/dev/null || echec "module(s) inconnu(s) : ${demandes[*]}"
+    MODULES=("${demandes[@]}")
+  fi
+  info "contrôle limité (D-025) : ${demandes[*]} ; avec les dépendants : ${MODULES[*]}"
+fi
+
+# Classes de test du serveur pour les modules retenus (surefire -Dtest) : paquets be.civadis.hangar.<m>, plus raccords.
+tests_backend() {
+  local m motifs=()
+  for m in "${MODULES[@]}" RACCORDS; do motifs+=("be/civadis/hangar/${m,,}/**/*Test"); done
+  (IFS=,; printf '%s' "${motifs[*]}")
+}
+# Dossiers des tests unitaires des écrans pour les modules retenus (ng test --include), relatifs au projet racine.
+tests_frontend() {
+  local d="$1" m inclus=()
+  for m in "${MODULES[@]}"; do
+    if [[ "$m" == COQUILLE ]]; then
+      inclus+=(src/app/core src/app/shell src/app/pages src/app/shared src/app/features/session "src/app/*.spec.ts")
+    elif [[ -d "$d/src/app/features/${m,,}" ]]; then
+      inclus+=("src/app/features/${m,,}")
+    fi
+  done
+  # Entre apostrophes : le shell du conteneur ne doit pas développer les motifs.
+  local i; for i in "${inclus[@]}"; do [[ "$i" == *.ts ]] || i="$i/**/*.spec.ts"; printf " --include='%s'" "$i"; done
+}
+
 if [[ -n "$dossier" ]]; then
   [[ -d "$dossier" ]] || echec "dossier introuvable : $dossier"
   dossier="$(realpath "$dossier")"
@@ -85,15 +132,20 @@ controler_un() {
       [[ -f "$d/pom.xml" ]] || echec "$c : pas de pom.xml dans $d"
       textes_origine "$d" || echec "$c : textes de l'origine (D-019)"
       # Le serveur fournit sa propre commande de contrôle (PostgreSQL et MinIO de test, mvn verify, nettoyage).
+      local maven=(verify)
+      if ((${#MODULES[@]})); then
+        maven+=("-Dtest=$(tests_backend)" -Dsurefire.failIfNoSpecifiedTests=false)
+        info "$c : tests limités à ${maven[1]#-Dtest=}"
+      fi
       if [[ -x "$d/outils/tester.sh" ]]; then
-        HANGAR_TEST_PROJET="${HANGAR_TEST_PROJET:-controle-backend}" "$d/outils/tester.sh" \
+        HANGAR_TEST_PROJET="${HANGAR_TEST_PROJET:-controle-backend}" "$d/outils/tester.sh" "${maven[@]}" \
           || echec "$c : compilation, tests ou contrôles Maven en échec (outils/tester.sh)"
         ok "$c contrôlé"; return 0
       fi
       local mvn="mvn"; [[ -x "$d/mvnw" ]] && mvn="./mvnw"
       mkdir -p "$DEPLOIEMENT/.etat/cache-m2"
       docker run --rm -u "$uidgid" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 -v "$DEPLOIEMENT/.etat/cache-m2:/tmp/.m2" \
-        -v "$d:/src" -w /src "$IMG_MAVEN" $mvn -B -ntp -Dmaven.repo.local=/tmp/.m2/repository verify \
+        -v "$d:/src" -w /src "$IMG_MAVEN" $mvn -B -ntp -Dmaven.repo.local=/tmp/.m2/repository "${maven[@]}" \
         || echec "$c : compilation, tests ou contrôles Maven en échec" ;;
     frontend)
       [[ -f "$d/package.json" ]] || echec "$c : pas de package.json dans $d"
@@ -117,7 +169,19 @@ controler_un() {
       script='npm ci --no-audit --no-fund && if npm run | grep -qE "^  check$"; then npm run check; '
       script+='elif npm run | grep -qE "^  controle$"; then npm run controle; else '
       script+='npm run lint --if-present && npm test --if-present -- --watch=false && npm run build; fi'
-      for sous in design-system prototype .; do
+      local projets=(design-system prototype .) limite=""
+      if ((${#MODULES[@]})); then
+        projets=(.)
+        limite="$(tests_frontend "$d")"
+        if [[ -n "$limite" ]] && grep -qE '"check": *"[^"]*ng test --watch=false"' "$d/package.json"; then
+          # Le script « check » finit par « ng test --watch=false » : les arguments ajoutés vont à ng test.
+          script="${script/npm run check;/npm run check --$limite;}"
+          info "$c : projet racine seul ; tests unitaires limités :$limite"
+        else
+          info "$c : projet racine seul ; tous ses tests unitaires (aucun dossier propre à ${MODULES[*]}, ou « check » sans ng test final)"
+        fi
+      fi
+      for sous in "${projets[@]}"; do
         [[ -f "$d/$sous/package.json" ]] || continue
         info "$c : projet $sous"
         docker run --rm -u "$uidgid" -e HOME=/tmp -e CI=true -e NG_CLI_ANALYTICS=false -e npm_config_cache=/cache \
@@ -163,5 +227,5 @@ case "$composant" in
     controler_un deploiement "$DEPLOIEMENT" ;;
   deploiement) controler_un deploiement "${dossier:-$DEPLOIEMENT}" ;;
   backend|frontend|contrats) controler_un "$composant" "${dossier:-$HANGAR_RACINE/hangar-$composant}" ;;
-  *) echec "usage : controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>]" ;;
+  *) echec "usage : controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>] [--module M]… [--sans-dependants]" ;;
 esac

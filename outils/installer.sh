@@ -2,22 +2,29 @@
 # [installer] Une commande, sur un poste vierge (Docker, docker compose v2, git, curl), donne Hangar qui tourne.
 # Relançable ; met aussi à jour (dépôts, images, conteneurs).
 #
-#   outils/installer.sh [--sans-maj] [--attente <secondes>]
+#   outils/installer.sh [--sans-maj] [--attente <secondes>] [--reconstruire]
 #
 # 1. vérifie les prérequis ; crée .env depuis .env.example s'il manque ;
 # 2. clone les dépôts applicatifs absents à côté de hangar-deploiement, met à jour (fast-forward) ceux qui sont propres
-#    sur main (sauf --sans-maj) ;
+#    sur main (sauf --sans-maj), puis leurs sous-modules (git submodule update --init --recursive : les contrats de
+#    hangar-backend suivent le commit que le serveur désigne). Un sous-module seulement en retard sur ce commit ne rend pas
+#    le dépôt « modifié » ; un sous-module modifié, si ;
 # 3. contrôle l'isolement de la configuration ([isolement]) ;
 # 4. refuse une base de mauvaise version : la version majeure des données PostgreSQL déjà présentes doit être celle de
 #    l'image (le schéma, lui, est contrôlé au démarrage par le serveur, X-004) ;
-# 5. construit les images, lance la pile (attente bornée), puis [sante].
+# 5. construit les images **dont la source a changé** (D-025) : empreinte de chaque image (commit, sous-modules,
+#    modifications non commitées et fichiers nouveaux de son dossier) gardée dans .etat/images-<pile>.txt avec l'identifiant
+#    de l'image construite ; même empreinte et même image : pas reconstruite (--reconstruire : toutes) ;
+#    lance la pile (attente bornée ; docker compose ne recrée que les conteneurs dont l'image ou la configuration a
+#    changé), puis [sante].
 # Code 0 : Hangar tourne ; 1 : l'étape en défaut est nommée.
 . "$(dirname "$0")/lib.sh"
 
-MAJ=1; ATTENTE=300
+MAJ=1; ATTENTE=300; RECONSTRUIRE=0
 while (($#)); do
   case "$1" in
     --sans-maj) MAJ=0 ;;
+    --reconstruire) RECONSTRUIRE=1 ;;
     --attente) ATTENTE="$2"; shift ;;
     *) echec "option inconnue : $1" ;;
   esac
@@ -45,7 +52,11 @@ for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do
     timeout 300 git clone -q --recurse-submodules -b main "$HANGAR_GIT_BASE/$nom.git" "$dir" || echec "clonage de $nom impossible"
   elif ((MAJ)) && [[ -d "$dir/.git" ]]; then
     branche="$(git -C "$dir" branch --show-current)"
-    if [[ "$branche" == main && -z "$(git -C "$dir" status --porcelain)" ]]; then
+    # Propre : rien de modifié hors sous-modules, et aucun sous-module modifié (un sous-module seulement resté sur un
+    # ancien commit n'est pas une modification : la mise à jour le remet sur celui que le dépôt désigne).
+    modifie="$(git -C "$dir" status --porcelain --ignore-submodules=all)"
+    modifie+="$(git -C "$dir" submodule foreach --quiet --recursive 'git status --porcelain' 2>/dev/null || echo "sous-modules illisibles")"
+    if [[ "$branche" == main && -z "$modifie" ]]; then
       timeout 120 git -C "$dir" pull -q --ff-only || echec "mise à jour de $nom impossible (git pull --ff-only)"
       # Le serveur embarque les contrats en sous-module : git pull ne le suit pas (défaut vu en vague 1).
       timeout 120 git -C "$dir" submodule update -q --init --recursive || echec "mise à jour des sous-modules de $nom impossible"
@@ -79,7 +90,50 @@ info "construction des images (pile $p)"
 dir_serveur="$(cd "$DEPLOIEMENT" && realpath -m "$(valeur_env HANGAR_BACKEND_DIR)")"
 HANGAR_REVISION="$(git -C "$dir_serveur" rev-parse --short=12 HEAD 2>/dev/null || echo UNKNOWN)"
 export HANGAR_REVISION
-compose build -q || echec "construction des images en échec"
+# Empreinte de la source d'une image : dossier (et sous-dossier) git ; sans git : toujours reconstruite.
+empreinte() {
+  local d="$1" chemin="${2:-.}"
+  git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || { date +%s%N; return; }
+  {
+    git -C "$d" rev-parse "HEAD:$chemin" 2>/dev/null || echo "sans-commit"
+    [[ "$chemin" != . ]] || git -C "$d" submodule status --recursive 2>/dev/null
+    git -C "$d" diff HEAD --no-ext-diff --ignore-submodules=all -- "$chemin" 2>/dev/null
+    git -C "$d" submodule foreach --quiet --recursive 'git diff HEAD --no-ext-diff; git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum' 2>/dev/null
+    (cd "$d" && git ls-files -o --exclude-standard -z -- "$chemin" | xargs -0 -r sha256sum)
+  } | sha256sum | cut -c1-16
+}
+image_de() {
+  compose config --format json 2>/dev/null | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["services"][sys.argv[1]]["image"])' "$1"
+}
+dir_ecrans="$(cd "$DEPLOIEMENT" && realpath -m "$(valeur_env HANGAR_FRONTEND_DIR)")"
+mkdir -p "$DEPLOIEMENT/.etat"; registre="$DEPLOIEMENT/.etat/images-$p.txt"; touch "$registre"
+declare -A sources=([backend-1]="$dir_serveur ." [frontend-1]="$dir_ecrans ." [sortie]="$DEPLOIEMENT sortie")
+declare -A empreintes=()
+a_construire=()
+for service in backend-1 frontend-1 sortie; do
+  read -r d chemin <<< "${sources[$service]}"
+  e="$(empreinte "$d" "$chemin")"; empreintes[$service]="$e"
+  image="$(image_de "$service")" || echec "image du service $service introuvable (docker compose config)"
+  id="$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null || true)"
+  if ((RECONSTRUIRE == 0)) && [[ -n "$id" ]] && grep -qxF "$service $e $id" "$registre"; then
+    info "image $image : source inchangée ($e), pas reconstruite"
+  else
+    a_construire+=("$service")
+  fi
+done
+if ((${#a_construire[@]})); then
+  info "images à construire : ${a_construire[*]}"
+  compose build -q "${a_construire[@]}" || echec "construction des images en échec"
+  for service in "${a_construire[@]}"; do
+    image="$(image_de "$service")" || echec "image du service $service introuvable (docker compose config)"
+    id="$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null || true)"
+    grep -v "^$service " "$registre" > "$registre.tmp" || true
+    [[ -z "$id" ]] || printf '%s %s %s\n' "$service" "${empreintes[$service]}" "$id" >> "$registre.tmp"
+    mv "$registre.tmp" "$registre"
+  done
+else
+  info "aucune image à reconstruire"
+fi
 info "lancement (attente bornée à ${ATTENTE}s)"
 if ! compose up -d --remove-orphans --wait --wait-timeout "$ATTENTE"; then
   compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' >&2 || true

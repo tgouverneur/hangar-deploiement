@@ -66,3 +66,34 @@ attendre() {
     sleep 2
   done
 }
+
+# Modules impactés (D-024, D-025) : chaque module donné, puis ceux dont la colonne « Dépend de » de
+# <analyse>/modules/MODULES.md le nomme (dépendants directs : la colonne liste déjà ce dont chacun dépend). Un module par
+# ligne, dans l'ordre du tableau. Code 1 : un module absent du tableau.
+#   modules_impactes <dossier d'analyse> <MODULE>…
+modules_impactes() {
+  local analyse="$1"; shift
+  [[ -f "$analyse/modules/MODULES.md" ]] || { erreur "$analyse/modules/MODULES.md introuvable"; return 1; }
+  python3 -I - "$analyse/modules/MODULES.md" "$@" <<'PY'
+import re, sys
+chemin, demandes = sys.argv[1], sys.argv[2:]
+entete, lignes = None, []
+for l in open(chemin, encoding="utf-8"):
+    if not l.startswith("|"):
+        continue
+    cellules = [c.strip() for c in l.strip().strip("|").split("|")]
+    if entete is None and "Dépend de" in cellules:
+        entete = cellules
+    elif entete and re.fullmatch(r"[A-Z0-9]{2,12}", cellules[0]):
+        lignes.append((cellules[0], set(re.findall(r"[A-Z0-9]{2,12}", cellules[entete.index("Dépend de")]))))
+if not entete:
+    sys.exit(f"{chemin} : colonne « Dépend de » introuvable")
+connus = [m for m, _ in lignes]
+absents = [m for m in demandes if m not in connus]
+if absents:
+    sys.exit("module(s) absent(s) de MODULES.md : " + ", ".join(absents))
+for m, dependances in lignes:
+    if m in demandes or dependances & set(demandes):
+        print(m)
+PY
+}

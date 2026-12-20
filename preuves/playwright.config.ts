@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Preuves d'écran : <F-…>/*.spec.ts, une à une, contre la pile (BASE_URL), par outils/rejouer-preuves.sh.
+// Preuves d'écran : <F-…>/*.spec.ts, contre la pile (BASE_URL), par outils/rejouer-preuves.sh : toutes dans un seul
+// conteneur, --workers en parallèle (D-025) ; « // preuve: seule » en tête d'une preuve la joue après les autres, seule.
 export default defineConfig({
   testDir: '.',
   testMatch: '*/*.spec.ts',
