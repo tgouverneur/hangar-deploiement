@@ -8,13 +8,17 @@ test('Repositories : état en service puis hors service ; état du distant d’u
   const nom = await depot(ctx, rawHosted(unique('preuve-etat')));
   await connecter(page, undefined, undefined, '/admin/repositories');
   const ligne = () => page.locator('tbody tr', { has: page.getByText(nom, { exact: true }) });
+  const filtrer = async () => page.getByLabel('Filter by name, format, kind or storage').fill(nom);
+  await filtrer();
   await expect(ligne().locator('td').nth(4)).toContainText('Serving');
   const corps = { ...rawHosted(nom), online: false };
   expect((await ctx.put(`/api/v1/repositories/${nom}`, { headers: ctx.xsrf, data: corps })).status()).toBe(200);
   const st = await (await ctx.get('/api/v1/repository-statuses')).json();
   expect(st.items.find((s: { name: string }) => s.name === nom).online).toBe(false);
   await page.reload();
+  await filtrer();
   await expect(ligne().locator('td').nth(4)).toContainText('Not serving');
+  await page.getByLabel('Filter by name, format, kind or storage').fill('demo-proxy');
   const proxy = page.locator('tbody tr', { has: page.getByText('demo-proxy', { exact: true }) });
   await expect(proxy.locator('td').nth(4)).toContainText('Remote');
   await supprimer(ctx, `/api/v1/repositories/${nom}`);

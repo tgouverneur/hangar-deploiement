@@ -22,7 +22,7 @@ HTTP 200
 [Asserts]
 jsonpath "$.type" == "repository-view"
 jsonpath "$.permission" startsWith "repository-view:"
-jsonpath "$.permission" endsWith "raw:demo-raw:read"
+jsonpath "$.permission" endsWith "raw:demo-raw:browse,read"
 
 DELETE {{base}}/api/v1/security/privileges/{{p}}
 X-XSRF-TOKEN: {{xsrf}}
