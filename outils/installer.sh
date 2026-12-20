@@ -8,7 +8,7 @@
 # 2. clone les dépôts applicatifs absents à côté de hangar-deploiement, met à jour (fast-forward) ceux qui sont propres
 #    sur main (sauf --sans-maj), puis leurs sous-modules (git submodule update --init --recursive : les contrats de
 #    hangar-backend suivent le commit que le serveur désigne). Un sous-module seulement en retard sur ce commit ne rend pas
-#    le dépôt « modifié » ; un sous-module modifié, si ;
+#    le dépôt « modifié » (maj_depot, outils/lib.sh ; essai tests/installer-maj.sh) ;
 # 3. contrôle l'isolement de la configuration ([isolement]) ;
 # 4. refuse une base de mauvaise version : la version majeure des données PostgreSQL déjà présentes doit être celle de
 #    l'image (le schéma, lui, est contrôlé au démarrage par le serveur, X-004) ;
@@ -51,19 +51,9 @@ for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do
     info "clonage de $nom"
     timeout 300 git clone -q --recurse-submodules -b main "$HANGAR_GIT_BASE/$nom.git" "$dir" || echec "clonage de $nom impossible"
   elif ((MAJ)) && [[ -d "$dir/.git" ]]; then
-    branche="$(git -C "$dir" branch --show-current)"
-    # Propre : rien de modifié hors sous-modules, et aucun sous-module modifié (un sous-module seulement resté sur un
-    # ancien commit n'est pas une modification : la mise à jour le remet sur celui que le dépôt désigne).
-    modifie="$(git -C "$dir" status --porcelain --ignore-submodules=all)"
-    modifie+="$(git -C "$dir" submodule foreach --quiet --recursive 'git status --porcelain' 2>/dev/null || echo "sous-modules illisibles")"
-    if [[ "$branche" == main && -z "$modifie" ]]; then
-      timeout 120 git -C "$dir" pull -q --ff-only || echec "mise à jour de $nom impossible (git pull --ff-only)"
-      # Le serveur embarque les contrats en sous-module : git pull ne le suit pas (défaut vu en vague 1).
-      timeout 120 git -C "$dir" submodule update -q --init --recursive || echec "mise à jour des sous-modules de $nom impossible"
-      info "$nom à jour ($(git -C "$dir" rev-parse --short HEAD))"
-    else
-      info "$nom non mis à jour (branche ${branche:-détachée}, ou modifications locales) : laissé tel quel"
-    fi
+    # Avance rapide de main et sous-modules (contrats du serveur) : outils/lib.sh, essai tests/installer-maj.sh.
+    code=0; maj_depot "$dir" || code=$?
+    ((code != 1)) || echec "mise à jour de $nom impossible"
   fi
   [[ -f "$dir/Dockerfile" ]] || echec "$nom n'a pas de Dockerfile à sa racine ($dir) : impossible de construire son image"
 done

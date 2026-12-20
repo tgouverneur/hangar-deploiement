@@ -21,7 +21,7 @@ DEPOTS_APPLICATION=(hangar-backend hangar-frontend hangar-contrats hangar-deploi
 # Images des outils : versions figées.
 IMG_ALPINE="alpine:3.21.3"
 IMG_REDOCLY="redocly/cli:1.34.3"
-IMG_PRISM="stoplight/prism:5.14.2"
+IMG_PRISM="stoplight/prism:5.15.10"  # D-015
 IMG_HURL="ghcr.io/orange-opensource/hurl:6.1.1"
 IMG_PLAYWRIGHT="mcr.microsoft.com/playwright:v1.66.1-noble"
 IMG_PYTHON="python:3.12-slim"
@@ -96,4 +96,23 @@ for m, dependances in lignes:
     if m in demandes or dependances & set(demandes):
         print(m)
 PY
+}
+
+# Met à jour une copie d'un dépôt applicatif ([installer]) : avance rapide de main, puis ses sous-modules (le serveur
+# embarque les contrats en sous-module, que git pull ne suit pas : défaut de la vague 1). Un sous-module en retard ou en
+# avance n'est pas une « modification locale » : il est remis sur le commit que le dépôt désigne (sinon la copie, une
+# fois décalée, n'était plus jamais mise à jour). Une vraie modification locale, ou une autre branche : rien n'est
+# touché, code 2. Code 0 : à jour ; 1 : mise à jour impossible (nommée).
+maj_depot() {
+  local dir="$1" nom branche
+  nom="$(basename "$dir")"
+  branche="$(git -C "$dir" branch --show-current)"
+  if [[ "$branche" != main || -n "$(git -C "$dir" status --porcelain --ignore-submodules=all)" ]]; then
+    info "$nom non mis à jour (branche ${branche:-détachée}, ou modifications locales) : laissé tel quel"
+    return 2
+  fi
+  timeout 120 git -C "$dir" pull -q --ff-only || { erreur "mise à jour de $nom impossible (git pull --ff-only)"; return 1; }
+  timeout 120 git -C "$dir" submodule update -q --init --recursive \
+    || { erreur "mise à jour des sous-modules de $nom impossible"; return 1; }
+  info "$nom à jour ($(git -C "$dir" rev-parse --short HEAD))"
 }

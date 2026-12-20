@@ -27,7 +27,7 @@ Relancé, il met à jour. Hangar répond ensuite sur <http://localhost:8080/>.
 | `openldap` | annuaire LDAP, domaine fictif `example.org` (D-003, D-004) | 1389 |
 | `mailpit` | serveur de messagerie d'essai (D-003) | SMTP 1025, web 8025 |
 | `keycloak` | SAML et OIDC (D-004) | 8180 |
-| `sortie` | mandataire filtrant : seule sortie des serveurs, vers les registres publics de D-003 (`sortie/autorises.txt`) | non exposé |
+| `sortie` | mandataire filtrant : seule sortie des serveurs, vers les registres publics de D-003 (`sortie/autorises.txt`) et les hôtes qu'un administrateur a permis aux dépôts proxy (RG-SOCLE-132, API `/remote-hosts` ; fichier du volume `sortie-hotes`, écrit par les serveurs, relu à chaque demande, 5 s de cache) | non exposé |
 
 Le stockage « fichier » est le volume `stockage-fichier`, partagé par les deux serveurs (X-007).
 

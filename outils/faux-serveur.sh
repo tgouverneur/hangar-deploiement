@@ -36,6 +36,6 @@ json.dump(d, open(p, "w"))
 PY
 docker rm -f "$nom" >/dev/null 2>&1 || true
 docker run -d --rm --name "$nom" -p "127.0.0.1:$PORT:4010" -v "$ETAT:/in:ro" "$IMG_PRISM" \
-  mock -h 0.0.0.0 -p 4010 /in/contrat.json >/dev/null
-attendre 30 sh -c "docker logs $nom 2>&1 | grep -q 'Prism is listening'" || { docker logs "$nom" 2>&1 | tail >&2; echec "faux serveur muet"; }
+  mock -m false -h 0.0.0.0 -p 4010 /in/contrat.json >/dev/null
+attendre 90 sh -c "docker logs $nom 2>&1 | grep -q 'Prism is listening'" || { docker logs "$nom" 2>&1 | tail >&2; echec "faux serveur muet"; }
 ok "faux serveur $module sur http://127.0.0.1:$PORT/api/v1 (arrêt : outils/faux-serveur.sh arreter $module)"
