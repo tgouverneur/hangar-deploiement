@@ -24,3 +24,13 @@ l'API, lecture du journal d'audit des deux instances) ; les preuves des formats 
 mvn, curl, twine, ChartMuseum) ; deux preuves lisent Maven Central par un proxy (F-FORMATS-031, -052 ; registre public permis
 par D-003). Une preuve qui échoue en chemin peut laisser sa donnée (tâche, stockage, gel) : la
 supprimer avant de rejouer (deux tâches aux mêmes réglages sont refusées). Exigences : `exigences/X-002/rejouer.sh` (dont `vague3.py`).
+
+Rattrapage A, CONTENU (vérification) : essais obligatoires en deux temps de Q-CONTENU-008 (`F-CONTENU-0xx/sans-droit.hurl` :
+droits ailleurs seulement → 404 ou 403 selon le contrat, aucun droit → 403) ; sélecteur de contenu (`F-CONTENU-005/selecteur.hurl`,
+Q-CONTENU-005 à -007) ; étiquettes par l'API et à l'écran ; recherche docker, npm, PyPI, Helm après un dépôt par le protocole du
+format (aide `aide-formats.ts` : archives .tar.gz, npm publish, twine, ChartMuseum, docker push sur le port publié, variable
+`HANGAR_PORT_DOCKER_DEBUT` / `{{docker_debut}}`). Exigences : `exigences/D-023/clients.sh` (vrais clients docker et npm, plus
+twine, ChartMuseum et mvn par curl : contenu vu par l'arbre, la recherche, l'API et l'aperçu de nettoyage), `exigences/X-002/contenu-ra.py`.
+
+Rejeu limité à l'impact (D-024) : `outils/rejouer-preuves.sh --module CONTENU --echantillon` rejoue les fonctions livrées de
+CONTENU et une fonction livrée de chaque autre module ; sans `--module`, toutes (rejeu complet, dû une fois avant la recette).
