@@ -5,6 +5,8 @@ POST {{base}}/api/v1/session
 HTTP 200
 [Captures]
 xsrf: cookie "XSRF-TOKEN"
+[Asserts]
+jsonpath "$.authenticated" == true
 
 POST {{base}}/api/v1/cleanup-policies
 X-XSRF-TOKEN: {{xsrf}}
@@ -62,6 +64,8 @@ GET {{base}}/repository/{{n}}/docs/b.txt
 [BasicAuth]
 {{utilisateur}}: {{mot_de_passe}}
 HTTP 200
+[Asserts]
+body contains "b"
 
 DELETE {{base}}/api/v1/repositories/{{n}}
 X-XSRF-TOKEN: {{xsrf}}
