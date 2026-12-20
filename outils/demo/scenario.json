@@ -1,5 +1,5 @@
 {
-  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Les vagues suivantes ajoutent capacités, dépôts, composants.",
+  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Vague 2 : TRAITEMENTS (rôle et utilisateur exploit, tâches « Weekly demo » et « Manual demo » sur demo-file, webhooks, description de l'API) ; ADMIN (courriel vers Mailpit, niveau com.example.demo en DEBUG, capacités, instances, santé) ; STOCKAGE (demo-file avec alerte de 100 MB, demo-m1, demo-m2, groupe demo-group). Non mis : gel, arrêt d'instance, « Public address », « Global webhook » (aucun récepteur dans la pile), stockage S3 (clés de MinIO hors du scénario). La vague 3 ajoute dépôts et composants.",
   "etapes": [
     {
       "nom": "compte de démonstration : utilisateur courant",
@@ -215,11 +215,367 @@
       "attendu": [
         200
       ]
+    },
+    {
+      "nom": "TRAITEMENTS : privilège demo-tasks (tous les droits des tâches)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/privileges",
+      "corps": {
+        "name": "demo-tasks",
+        "description": "Every task privilege",
+        "type": "wildcard",
+        "properties": {
+          "pattern": "tasks:*"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : privilège demo-settings-read",
+      "methode": "POST",
+      "chemin": "/api/v1/security/privileges",
+      "corps": {
+        "name": "demo-settings-read",
+        "description": "Read the server settings",
+        "type": "wildcard",
+        "properties": {
+          "pattern": "settings:read"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : rôle demo-exploit",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "demo-exploit",
+        "name": "Task operators",
+        "description": "Run and watch the scheduled tasks",
+        "source": "local",
+        "privileges": [
+          "demo-tasks",
+          "demo-settings-read"
+        ],
+        "roles": []
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : utilisateur exploit (demo-exploit)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/local-users",
+      "corps": {
+        "userId": "exploit",
+        "firstName": "Eva",
+        "lastName": "Exploit",
+        "email": "exploit@example.org",
+        "status": "active",
+        "password": "demo-exploit-2026",
+        "roles": [
+          "demo-exploit"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : liste des tâches (F-TRAITEMENTS-001)",
+      "methode": "GET",
+      "chemin": "/api/v1/tasks",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : types de tâches (F-TRAITEMENTS-003)",
+      "methode": "GET",
+      "chemin": "/api/v1/task-kinds?size=100",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : webhooks globaux (F-TRAITEMENTS-037)",
+      "methode": "GET",
+      "chemin": "/api/v1/webhooks?scope=global",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : webhooks de dépôt (F-TRAITEMENTS-038)",
+      "methode": "GET",
+      "chemin": "/api/v1/webhooks?scope=repository",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : description de l'API (F-TRAITEMENTS-043)",
+      "methode": "GET",
+      "chemin": "/api/v1/openapi.json",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "ADMIN : serveur de courriel (Mailpit de la pile)",
+      "methode": "PUT",
+      "chemin": "/api/v1/email",
+      "corps": {
+        "enabled": true,
+        "host": "mailpit",
+        "port": 1025,
+        "useTruststore": false,
+        "username": null,
+        "password": null,
+        "fromAddress": "hangar@example.org",
+        "subjectPrefix": "[Hangar]",
+        "startTlsEnabled": false,
+        "startTlsRequired": false,
+        "sslOnConnectEnabled": false,
+        "sslCheckServerIdentityEnabled": false
+      },
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "ADMIN : niveau de journalisation com.example.demo en DEBUG",
+      "methode": "POST",
+      "chemin": "/api/v1/log-levels",
+      "corps": {
+        "name": "com.example.demo",
+        "level": "DEBUG"
+      },
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "ADMIN : capacités (Instance identity, Audit trail)",
+      "methode": "GET",
+      "chemin": "/api/v1/capabilities",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "ADMIN : instances de la grappe",
+      "methode": "GET",
+      "chemin": "/api/v1/instances",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "ADMIN : état des instances (contrôles de santé)",
+      "methode": "GET",
+      "chemin": "/api/v1/health",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "ADMIN : sonde d'écriture (pas de gel)",
+      "methode": "GET",
+      "chemin": "/api/v1/status/writable",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "STOCKAGE : stockage File demo-file, alerte d'usage de 100 MB",
+      "methode": "POST",
+      "chemin": "/api/v1/storages",
+      "corps": {
+        "kind": "file",
+        "name": "demo-file",
+        "usageAlert": {
+          "kind": "usedSpace",
+          "limitBytes": 104857600
+        },
+        "file": {
+          "path": "demo-file"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : stockage File demo-m1",
+      "methode": "POST",
+      "chemin": "/api/v1/storages",
+      "corps": {
+        "kind": "file",
+        "name": "demo-m1",
+        "usageAlert": null,
+        "file": {
+          "path": "demo-m1"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : stockage File demo-m2",
+      "methode": "POST",
+      "chemin": "/api/v1/storages",
+      "corps": {
+        "kind": "file",
+        "name": "demo-m2",
+        "usageAlert": null,
+        "file": {
+          "path": "demo-m2"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : groupe demo-group (Rotate) de demo-m1 et demo-m2",
+      "methode": "POST",
+      "chemin": "/api/v1/storages",
+      "corps": {
+        "kind": "group",
+        "name": "demo-group",
+        "group": {
+          "members": [
+            "demo-m1",
+            "demo-m2"
+          ],
+          "spreadRule": "rotate"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : liste des stockages",
+      "methode": "GET",
+      "chemin": "/api/v1/storages",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "STOCKAGE : état de l'alerte d'usage de demo-file",
+      "methode": "GET",
+      "chemin": "/api/v1/storages/demo-file/usage-alert",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "STOCKAGE : page Database",
+      "methode": "GET",
+      "chemin": "/api/v1/database",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : tâche « Weekly demo » (purge des fichiers supprimés de demo-file, chaque lundi)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "blobstore.compact",
+        "name": "Weekly demo",
+        "enabled": true,
+        "notificationEmail": "ops@example.org",
+        "notifyOn": "failure",
+        "properties": {
+          "blobstoreName": "demo-file",
+          "blobsOlderThan": "0"
+        },
+        "frequency": {
+          "kind": "weekly",
+          "startAt": "2026-12-21T02:00:00Z",
+          "utcOffset": "+01:00",
+          "daysOfWeek": [
+            "MON"
+          ]
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "TRAITEMENTS : tâche « Manual demo » (fichiers temporaires de demo-file, à la demande)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "blobstore.delete-temp-files",
+        "name": "Manual demo",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {
+          "blobstoreName": "demo-file",
+          "daysOlderThan": "0"
+        },
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : options de stockage d'un champ de tâche (/choices/storages)",
+      "methode": "GET",
+      "chemin": "/api/v1/choices/storages?variant=all-with-any",
+      "attendu": [
+        200
+      ]
     }
   ],
   "controle": {
     "methode": "GET",
-    "chemin": "/api/v1/security/users/local/carol",
+    "chemin": "/api/v1/storages/demo-group",
     "attendu": [
       200
     ]
