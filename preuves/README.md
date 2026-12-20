@@ -4,7 +4,8 @@ Une preuve par fonction livrée, dans `preuves/<F-…>/`, rejouée par `outils/r
 pour une autre adresse). Aucun résultat enregistré n'est cru : tout est rejoué.
 
 - **API** : `*.hurl` ([Hurl](https://hurl.dev), image `ghcr.io/orange-opensource/hurl:6.1.1`). Variables fournies :
-  `{{base}}`, `{{utilisateur}}`, `{{mot_de_passe}}` (secret, masqué). Chaque requête dit la réponse attendue
+  `{{base}}`, `{{utilisateur}}`, `{{mot_de_passe}}` (secret, masqué), `{{mailpit}}` (API de Mailpit de la pile, pour lire un
+  courriel envoyé), `{{s3_cle}}` et `{{s3_secret}}` (MinIO de la pile, secrets). Chaque requête dit la réponse attendue
   (`HTTP <code>`) et vérifie le résultat dans `[Asserts]` ; une preuve sans assertion est refusée.
 - **Écran** : `*.spec.ts` ([Playwright](https://playwright.dev) 1.66.1, image `mcr.microsoft.com/playwright:v1.66.1-noble`),
   jouée dans un navigateur contre la vraie pile (écrans et serveurs). Outillage commun : `package.json` et
@@ -17,4 +18,6 @@ l'ordre. Elle s'appuie sur les comptes de la démonstration (`outils/demo/scenar
 accès invité actif) : lancer `[demo]` avant sur une pile neuve. Les preuves qui coupent l'accès invité le rétablissent.
 
 Écrites par le vérificateur (12-verification). Socle : session (`F-COQUILLE-004`, `-005`, `-013`). Vague 1 : SOCLE,
-SECURITE, COQUILLE.
+SECURITE, COQUILLE. Vague 2 : TRAITEMENTS, ADMIN, STOCKAGE (une fonction proche d'une autre reprend parfois son parcours,
+en le disant en première ligne). Une preuve qui échoue en chemin peut laisser sa donnée (tâche, stockage, gel) : la
+supprimer avant de rejouer (deux tâches aux mêmes réglages sont refusées). Exigences : `exigences/X-002/rejouer.sh`.

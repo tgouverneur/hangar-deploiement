@@ -7,7 +7,8 @@
 # celles données par --fonction. Preuves : <preuves>/<F-…>/*.hurl (défaut : hangar-deploiement/preuves), jouées par Hurl,
 # qui envoie les requêtes et vérifie les réponses ; et <preuves>/<F-…>/*.spec.ts, preuves d'écran jouées par Playwright
 # dans un navigateur (outillage : <preuves>/package.json, playwright.config.ts, aide-ecrans.ts ; npm ci une fois).
-# Aucun résultat enregistré n'est cru : tout est rejoué.
+# Aucun résultat enregistré n'est cru : tout est rejoué. Variables Hurl : base, mailpit (API de Mailpit de la pile, pour lire
+# un courriel envoyé), utilisateur, mot_de_passe, s3_cle et s3_secret (MinIO de la pile ; secrets, masqués).
 # Refusé : une fonction livrée sans preuve ; une preuve sans réponse attendue (« HTTP <code> ») ou sans [Asserts] ;
 # une preuve d'écran sans expect( ; une preuve dont une assertion échoue. Identifiants : HANGAR_DEMO_UTILISATEUR / HANGAR_DEMO_MOT_DE_PASSE (.env),
 # passés en secret (masqués dans les journaux).
@@ -70,8 +71,11 @@ for f in "${fonctions[@]}"; do
       defauts+=("$nom : preuve sans réponse attendue ou sans [Asserts] (résultat non vérifié)"); continue
     fi
     if docker run --rm --network host -v "$(dirname "$p"):/p:ro" "$IMG_HURL" --test \
-         --variable "base=$BASE" --variable "utilisateur=$(valeur_env HANGAR_DEMO_UTILISATEUR)" \
-         --secret "mot_de_passe=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" "/p/$(basename "$p")" >&2; then
+         --variable "base=$BASE" --variable "mailpit=http://127.0.0.1:$(valeur_env HANGAR_PORT_MAILPIT 8025)" \
+         --variable "utilisateur=$(valeur_env HANGAR_DEMO_UTILISATEUR)" \
+         --secret "mot_de_passe=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
+         --secret "s3_cle=$(valeur_env HANGAR_S3_ACCESS_KEY)" --secret "s3_secret=$(valeur_env HANGAR_S3_SECRET_KEY)" \
+         "/p/$(basename "$p")" >&2; then
       ok "$nom"
     else
       defauts+=("$nom : rejouée, en échec")

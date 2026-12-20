@@ -1,11 +1,14 @@
-// F-COQUILLE-005 : preuve d'écran (Playwright), contre la pile. Se déconnecter : message, bouton « Sign in » revenu, session fermée côté serveur.
-import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
+// F-COQUILLE-005 : preuve d'écran (Playwright), contre la pile. Se déconnecter depuis My account : retour à l'accueil,
+// « You are signed out. » affiché (effacé à tort par la coquille jusqu'à la vérification de la vague 2), plus de session.
+import { connecter, expect, test } from '../aide-ecrans';
 
-test('Se déconnecter : message, bouton « Sign in » revenu, session fermée côté serveur', async ({ page }) => {
-  await connecter(page, 'alice', 'demo-alice-2026', '/account');
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
-  await expect(page.locator('hds-alert[role=status]')).toContainText('You are signed out.');
-  const r = await page.request.get('/api/v1/session');
-  expect((await r.json()).authenticated).toBe(false);
+test('Se déconnecter : message « You are signed out. » et session fermée', async ({ page }) => {
+  await connecter(page);
+  await page.getByRole('banner').getByRole('link', { name: /My account/ }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole('button', { name: /Sign out/ }).first().click();
+  await expect(page.locator('hds-alert.app-notice')).toContainText('You are signed out.');
+  await expect(page.getByRole('banner').getByRole('link', { name: /My account/ })).toHaveCount(0);
+  const session = await (await page.request.get('/api/v1/session')).json();
+  expect(session.authenticated).toBe(false);
 });

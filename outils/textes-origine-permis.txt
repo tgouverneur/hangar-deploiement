@@ -1,2 +1,24 @@
 # Textes de l'écran identiques à nexus-public, acceptés (D-019) : un texte normalisé par ligne (minuscules, sans
 # ponctuation), avec la décision ou la raison en commentaire au-dessus. Vide : aucune exception.
+
+# Vérification de la vague 2 : valeurs techniques, jamais affichées comme texte (identifiants de types de tâche, formats
+# de date, valeurs d'en-têtes HTTP, expressions, noms de journaliseurs et de variables d'environnement, adresses des
+# registres publics de D-003). Ce sont des valeurs, pas des textes (D-019 : « leur sens et leurs valeurs sont gardés »).
+blobstore.delete-temp-files
+application/json; charset=UTF-8
+dd/MMM/yyyy:HH:mm:ss Z
+no-cache, no-store, max-age=0, must-revalidate, post-check=0, pre-check=0
+(^|.*;)\s*proto=["A-Za-z]+.*|^((?!proto).)*$
+attachment; filename="sysinfo_{}.json"
+attachment; filename="sysinfo_<node name>.json"
+INSTALL4J_ADD_VM_PARAMS
+yyyy-MM-dd HH:mm:ss,SSSZ
+org.apache.http.wire
+repository.trim-browse-tree
+repository.blob.mismatch.task
+EEE MMM dd HH:mm:ss zzz yyyy
+https://repo1.maven.org/maven2/
+Apache-Maven.*|Apache Ivy.*
+# Morceau d'une description (« `message` must not be empty (`value.required`) ») : pas une phrase.
+ must not be empty (
+cleanup.orphaned.search.records
