@@ -21,3 +21,25 @@ cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-093/cache.hurl:gener
 cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-094/duree-cache.hurl:generic-api-key:22
 cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-097/stockage.hurl:generic-api-key:37
 cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SOCLE-046/controles-saisie.hurl:generic-api-key:21
+
+# Clé de signature apt d'essai (private-key), relue à la vérification FORMATS du rattrapage A (2026-12-20) : paire ed25519
+# générée pour les seules preuves apt (identité preuve-apt@example.org), sans valeur ni usage hors de la pile d'essai :
+# un dépôt apt hosted exige une clé privée (RG-FORMATS-096). Commit 2ac5b6dcaa et arbre de travail.
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-041/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-042/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-043/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-044/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-045/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-046/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-047/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-049/apt.hurl:private-key:16
+2ac5b6dcaa21aebb5c37e5bc337dde7dd238675d:preuves/F-FORMATS-061/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-041/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-042/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-043/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-044/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-045/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-046/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-047/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-049/apt.hurl:private-key:16
+/r/preuves/F-FORMATS-061/apt.hurl:private-key:16
