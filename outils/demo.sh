@@ -59,10 +59,53 @@ if fautes:
 dire("OK : plage fictive respectée")
 
 auth = "Basic " + base64.b64encode(f"{os.environ['HANGAR_DEMO_U']}:{os.environ['HANGAR_DEMO_M']}".encode()).decode()
+
+def deb(paquet, version, arch):
+    # Paquet Debian minimal construit à la volée (ar : debian-binary, control.tar.gz, data.tar.gz), données fictives.
+    import io, tarfile, time
+    def tgz(fichiers):
+        b = io.BytesIO()
+        with tarfile.open(fileobj=b, mode="w:gz") as t:
+            for nom, contenu in fichiers:
+                i = tarfile.TarInfo(nom); i.size = len(contenu); i.mtime = 0; t.addfile(i, io.BytesIO(contenu))
+        return b.getvalue()
+    control = (f"Package: {paquet}\nVersion: {version}\nArchitecture: {arch}\nMaintainer: Demo <demo@example.org>\n"
+               "Description: Hangar demonstration package\n").encode()
+    membres = [("debian-binary", b"2.0\n"), ("control.tar.gz", tgz([("./control", control)])), ("data.tar.gz", tgz([]))]
+    out = b"!<arch>\n"
+    for nom, c in membres:
+        out += f"{nom + '/':<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(c):<10}`\n".encode() + c + (b"\n" if len(c) % 2 else b"")
+    return out
+
+def multipart(champs):
+    # « multipart » : champs texte ; un fichier est {"fichier": nom, "texte": contenu} ou {"fichier": nom, "deb": [P, V, A]}.
+    limite = "hangar-demo-" + hashlib.sha256(json.dumps(champs, sort_keys=True).encode()).hexdigest()[:24]
+    out = b""
+    for nom, v in champs.items():
+        out += f"--{limite}\r\n".encode()
+        if isinstance(v, dict):
+            contenu = deb(*v["deb"]) if "deb" in v else v.get("texte", "").encode()
+            out += (f'Content-Disposition: form-data; name="{nom}"; filename="{v["fichier"]}"\r\n'
+                    "Content-Type: application/octet-stream\r\n\r\n").encode() + contenu + b"\r\n"
+        else:
+            out += f'Content-Disposition: form-data; name="{nom}"\r\n\r\n{v}\r\n'.encode()
+    out += f"--{limite}--\r\n".encode()
+    return out, f"multipart/form-data; boundary={limite}"
+
 def appel(e):
-    corps = json.dumps(e["corps"]).encode() if "corps" in e else None
-    r = urllib.request.Request(base + e["chemin"], data=corps, method=e["methode"],
-                               headers={"Authorization": auth, "Content-Type": "application/json", "Accept": "application/json"})
+    # « corps » : JSON ; « corpsTexte » : corps brut (avec « entetes », par exemple un fichier envoyé à /repository/…) ;
+    # « multipart » : formulaire multipart (envoi de composants, CONTENU).
+    entetes = {"Authorization": auth, "Content-Type": "application/json", "Accept": "application/json"}
+    corps = None
+    if "corps" in e:
+        corps = json.dumps(e["corps"]).encode()
+    elif "corpsTexte" in e:
+        corps = e["corpsTexte"].encode()
+        entetes["Content-Type"] = "application/octet-stream"
+    elif "multipart" in e:
+        corps, entetes["Content-Type"] = multipart(e["multipart"])
+    entetes.update(e.get("entetes", {}))
+    r = urllib.request.Request(base + e["chemin"], data=corps, method=e["methode"], headers=entetes)
     try:
         with urllib.request.urlopen(r, timeout=15) as rep: return rep.status
     except urllib.error.HTTPError as x: return x.code

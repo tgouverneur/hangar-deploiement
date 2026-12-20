@@ -22,3 +22,7 @@ Apache-Maven.*|Apache Ivy.*
 # Morceau d'une description (« `message` must not be empty (`value.required`) ») : pas une phrase.
  must not be empty (
 cleanup.orphaned.search.records
+
+# Intégration de la vague 3 : valeur de l'en-tête Content-Security-Policy des réponses des dépôts, imposée par formats.yaml
+# (RepositoryCsp, RG-FORMATS-003) ; une valeur d'en-tête, jamais affichée comme texte.
+sandbox allow-forms allow-modals allow-popups allow-presentation allow-scripts allow-top-navigation

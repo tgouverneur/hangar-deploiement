@@ -1,5 +1,5 @@
 {
-  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Vague 2 : TRAITEMENTS (rôle et utilisateur exploit, tâches « Weekly demo » et « Manual demo » sur demo-file, webhooks, description de l'API) ; ADMIN (courriel vers Mailpit, niveau com.example.demo en DEBUG, capacités, instances, santé) ; STOCKAGE (demo-file avec alerte de 100 MB, demo-m1, demo-m2, groupe demo-group). Non mis : gel, arrêt d'instance, « Public address », « Global webhook » (aucun récepteur dans la pile), stockage S3 (clés de MinIO hors du scénario). La vague 3 ajoute dépôts et composants.",
+  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Vague 2 : TRAITEMENTS (rôle et utilisateur exploit, tâches « Weekly demo » et « Manual demo » sur demo-file, webhooks, description de l'API) ; ADMIN (courriel vers Mailpit, niveau com.example.demo en DEBUG, capacités, instances, santé) ; STOCKAGE (demo-file avec alerte de 100 MB, demo-m1, demo-m2, groupe demo-group). Non mis : gel, arrêt d'instance, « Public address », « Global webhook » (aucun récepteur dans la pile), stockage S3 (clés de MinIO hors du scénario). Vague 3 : DEPOTS (politique demo-90-jours, dépôts demo-docs, demo-proxy, demo-images, demo-npm, demo-pypi, demo-helm, règle demo-bloque, sélecteur demo-docs) ; FORMATS (raw-ex avec docs/guide.txt, maven-releases-ex avec le POM et la métadonnée com.example:demo:1.0, helm-hosted-ex, pypi-hosted-ex, envoyés sur /repository/…) ; CONTENU (demo-maven, demo-maven-snap, demo-raw, groupe demo-maven-group, sélecteur docs-raw ; envois lib-demo et fichiers raw par l'écran d'envoi, parcours, recherche, tâche « Rebuild search index »). Non mis : apt (une clé de signature PGP serait nécessaire), contenu des proxys (rempli par les clients).",
   "etapes": [
     {
       "nom": "compte de démonstration : utilisateur courant",
@@ -571,11 +571,642 @@
       "attendu": [
         200
       ]
+    },
+    {
+      "nom": "DEPOTS : politique de nettoyage demo-90-jours",
+      "methode": "POST",
+      "chemin": "/api/v1/cleanup-policies",
+      "corps": {
+        "name": "demo-90-jours",
+        "format": "raw",
+        "description": "Published more than 90 days ago",
+        "criteria": {
+          "publishedMoreThanDays": 90,
+          "notDownloadedForDays": null,
+          "releaseType": null,
+          "fileNamePattern": null,
+          "keepLatestVersions": null
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : dépôt raw hosted demo-docs",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-docs",
+        "format": "raw",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        },
+        "raw": {
+          "contentDisposition": "ATTACHMENT"
+        },
+        "cleanup": {
+          "policyNames": [
+            "demo-90-jours"
+          ]
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : règle de routage demo-bloque",
+      "methode": "POST",
+      "chemin": "/api/v1/routing-rules",
+      "corps": {
+        "name": "demo-bloque",
+        "description": "Block internal paths",
+        "mode": "BLOCK",
+        "matchers": [
+          "^/interne/.*"
+        ]
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : dépôt raw proxy demo-proxy",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-proxy",
+        "format": "raw",
+        "kind": "proxy",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": true
+        },
+        "proxy": {
+          "remoteUrl": "https://repo.example.org/raw/",
+          "componentMaxAgeMinutes": 1440,
+          "metadataMaxAgeMinutes": 1440
+        },
+        "negativeCache": {
+          "enabled": true,
+          "ttlMinutes": 1440
+        },
+        "httpClient": {
+          "blocked": true,
+          "autoBlock": true,
+          "connection": null,
+          "authentication": null
+        },
+        "routingRule": "demo-bloque",
+        "raw": {
+          "contentDisposition": "INLINE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : sélecteur de contenu demo-docs",
+      "methode": "POST",
+      "chemin": "/api/v1/content-selectors",
+      "corps": {
+        "name": "demo-docs",
+        "description": "Documents of demo-docs",
+        "expression": "format == \"raw\" and path =^ \"/docs/\""
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : dépôt docker hosted demo-images",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-images",
+        "format": "docker",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": true
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : dépôt npm hosted demo-npm",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-npm",
+        "format": "npm",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": true
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW_ONCE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : dépôt pypi hosted demo-pypi",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-pypi",
+        "format": "pypi",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": true
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW_ONCE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "DEPOTS : dépôt helm hosted demo-helm",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-helm",
+        "format": "helm",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": true
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW_ONCE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "CONTENU (prérequis) : dépôt demo-maven (maven2 hosted, releases)",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-maven",
+        "format": "maven2",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "maven": {
+          "versionPolicy": "RELEASE",
+          "layoutPolicy": "STRICT",
+          "contentDisposition": "INLINE"
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "CONTENU (prérequis) : dépôt demo-maven-snap (maven2 hosted, snapshots)",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-maven-snap",
+        "format": "maven2",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "maven": {
+          "versionPolicy": "SNAPSHOT",
+          "layoutPolicy": "STRICT",
+          "contentDisposition": "INLINE"
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "CONTENU (prérequis) : dépôt demo-raw (raw hosted)",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-raw",
+        "format": "raw",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "raw": {
+          "contentDisposition": "ATTACHMENT"
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "CONTENU (prérequis) : dépôt demo-maven-group (maven2 group)",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "demo-maven-group",
+        "format": "maven2",
+        "kind": "group",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "group": {
+          "memberNames": [
+            "demo-maven",
+            "demo-maven-snap"
+          ]
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "CONTENU (prérequis) : sélecteur docs-raw",
+      "methode": "POST",
+      "chemin": "/api/v1/content-selectors",
+      "corps": {
+        "name": "docs-raw",
+        "description": "Documents of demo-raw",
+        "expression": "format == \"raw\" and path =^ \"/docs/\""
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "FORMATS : dépôt raw hosted raw-ex",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "raw-ex",
+        "format": "raw",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        },
+        "raw": {
+          "contentDisposition": "INLINE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "FORMATS : fichier raw docs/guide.txt",
+      "methode": "PUT",
+      "chemin": "/repository/raw-ex/docs/guide.txt",
+      "corpsTexte": "Guide de démonstration de Hangar.\n",
+      "entetes": {
+        "Content-Type": "text/plain"
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        400
+      ]
+    },
+    {
+      "nom": "FORMATS : dépôt maven2 hosted maven-releases-ex",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "maven-releases-ex",
+        "format": "maven2",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": true
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW"
+        },
+        "maven": {
+          "versionPolicy": "RELEASE",
+          "layoutPolicy": "STRICT",
+          "contentDisposition": "INLINE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "FORMATS : POM com.example:demo:1.0",
+      "methode": "PUT",
+      "chemin": "/repository/maven-releases-ex/com/example/demo/1.0/demo-1.0.pom",
+      "corpsTexte": "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>demo</artifactId><version>1.0</version><packaging>pom</packaging><name>Demo</name></project>",
+      "entetes": {
+        "Content-Type": "application/xml"
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        400
+      ]
+    },
+    {
+      "nom": "FORMATS : métadonnée com.example:demo",
+      "methode": "PUT",
+      "chemin": "/repository/maven-releases-ex/com/example/demo/maven-metadata.xml",
+      "corpsTexte": "<metadata><groupId>com.example</groupId><artifactId>demo</artifactId><versioning><latest>1.0</latest><release>1.0</release><versions><version>1.0</version></versions><lastUpdated>20261219101530</lastUpdated></versioning></metadata>",
+      "entetes": {
+        "Content-Type": "application/xml"
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        400
+      ]
+    },
+    {
+      "nom": "FORMATS : dépôt helm hosted helm-hosted-ex",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "helm-hosted-ex",
+        "format": "helm",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW_ONCE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "FORMATS : dépôt pypi hosted pypi-hosted-ex",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "pypi-hosted-ex",
+        "format": "pypi",
+        "kind": "hosted",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "hosted": {
+          "uploadPolicy": "ALLOW_ONCE"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "CONTENU : envoi maven com.example:lib-demo:1.0 (jar, sources, POM généré) dans demo-maven",
+      "methode": "POST",
+      "chemin": "/api/v1/components?repository=demo-maven",
+      "multipart": {
+        "groupId": "com.example",
+        "artifactId": "lib-demo",
+        "version": "1.0",
+        "generate-pom": "true",
+        "asset1": {
+          "fichier": "lib-demo-1.0.jar",
+          "texte": "demonstration jar"
+        },
+        "asset1.extension": "jar",
+        "asset2": {
+          "fichier": "lib-demo-1.0-sources.jar",
+          "texte": "demonstration sources"
+        },
+        "asset2.extension": "jar",
+        "asset2.classifier": "sources"
+      },
+      "attendu": [
+        201
+      ]
+    },
+    {
+      "nom": "CONTENU : envoi raw docs/guide.txt",
+      "methode": "POST",
+      "chemin": "/api/v1/components?repository=demo-raw",
+      "multipart": {
+        "directory": "docs",
+        "asset1": {
+          "fichier": "guide.txt",
+          "texte": "Demonstration guide."
+        },
+        "asset1.filename": "guide.txt"
+      },
+      "attendu": [
+        201
+      ]
+    },
+    {
+      "nom": "CONTENU : envoi raw docs/a.txt",
+      "methode": "POST",
+      "chemin": "/api/v1/components?repository=demo-raw",
+      "multipart": {
+        "directory": "docs",
+        "asset1": {
+          "fichier": "a.txt",
+          "texte": "a"
+        },
+        "asset1.filename": "a.txt"
+      },
+      "attendu": [
+        201
+      ]
+    },
+    {
+      "nom": "CONTENU : envoi raw bin/b.bin",
+      "methode": "POST",
+      "chemin": "/api/v1/components?repository=demo-raw",
+      "multipart": {
+        "directory": "bin",
+        "asset1": {
+          "fichier": "b.bin",
+          "texte": "b"
+        },
+        "asset1.filename": "b.bin"
+      },
+      "attendu": [
+        201
+      ]
+    },
+    {
+      "nom": "CONTENU : dépôts à parcourir",
+      "methode": "GET",
+      "chemin": "/api/v1/browse/repositories",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "CONTENU : arbre de demo-maven",
+      "methode": "GET",
+      "chemin": "/api/v1/browse/repositories/demo-maven/tree?path=com/example/lib-demo",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "CONTENU : recherche par mot-clé lib-demo",
+      "methode": "GET",
+      "chemin": "/api/v1/ui/search/components?q=lib-demo",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "CONTENU : définitions d'envoi",
+      "methode": "GET",
+      "chemin": "/api/v1/upload/definitions",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "CONTENU : tâche « Rebuild search index » de demo-raw (à la demande)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "repository.rebuild-index",
+        "name": "Rebuild search index of demo-raw",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {
+          "repositoryName": "demo-raw"
+        },
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
     }
   ],
   "controle": {
     "methode": "GET",
-    "chemin": "/api/v1/storages/demo-group",
+    "chemin": "/api/v1/repositories/demo-maven-group",
     "attendu": [
       200
     ]
