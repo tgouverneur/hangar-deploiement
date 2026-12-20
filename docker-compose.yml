@@ -39,6 +39,8 @@ x-serveur: &serveur
     HANGAR_SMTP_HOST: mailpit
     HANGAR_SMTP_PORT: "1025"
     HANGAR_OIDC_ISSUER: http://keycloak:8080/realms/hangar
+    # RG-SOCLE-132 : chaque instance y réécrit les hôtes distants qu'un administrateur a permis (lu par « sortie »).
+    HANGAR_PROXY_REMOTE_HOSTS_FILE: /var/lib/hangar-sortie/remote-hosts.txt
     # Seule sortie : le mandataire filtrant (D-003).
     HTTP_PROXY: http://sortie:3128
     HTTPS_PROXY: http://sortie:3128
@@ -49,6 +51,8 @@ x-serveur: &serveur
   volumes:
     # Données et stockage « fichier » partagés par toutes les instances (X-002, X-007).
     - stockage-fichier:/var/lib/hangar
+    # RG-SOCLE-132 : liste des hôtes distants ajoutés, écrite par les serveurs, lue par la sortie.
+    - sortie-hotes:/var/lib/hangar-sortie
   networks: [interne]
   depends_on:
     postgres: { condition: service_healthy }
@@ -203,6 +207,8 @@ services:
       context: ./sortie
     restart: unless-stopped
     networks: [interne, expose]
+    volumes:
+      - sortie-hotes:/var/lib/hangar-sortie:ro
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "3128"]
       interval: 5s
@@ -220,5 +226,6 @@ volumes:
   postgres:
   minio:
   stockage-fichier:
+  sortie-hotes:
   ldap-donnees:
   ldap-config:
