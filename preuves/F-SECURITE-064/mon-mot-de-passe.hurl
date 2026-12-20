@@ -31,7 +31,7 @@ X-XSRF-TOKEN: {{xsrf}}
   "lastName": "Preuve",
   "email": "essai@example.org",
   "status": "active",
-  "password": "preuve-2026-mot",
+  "password": "preuve-preuve",
   "roles": ["demo-dev", "{{rid}}"]
 }
 HTTP 201
@@ -47,7 +47,7 @@ bytes count == 0
 POST {{base}}/api/v1/session
 {
   "username": "{{uid}}",
-  "password": "preuve-2026-mot"
+  "password": "preuve-preuve"
 }
 HTTP 200
 [Asserts]
@@ -56,7 +56,7 @@ jsonpath "$.userId" == "{{uid}}"
 PUT {{base}}/api/v1/security/account/password
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "password": "nouveau-2026-mot",
+  "password": "nouveau-nouveau",
   "ticket": "faux-ticket"
 }
 HTTP 403
@@ -67,7 +67,7 @@ POST {{base}}/api/v1/ui/password-confirmations
 X-XSRF-TOKEN: {{xsrf}}
 {
   "username": "{{uid}}",
-  "password": "preuve-2026-mot"
+  "password": "preuve-preuve"
 }
 HTTP 201
 [Captures]
@@ -78,7 +78,7 @@ jsonpath "$.ticket" isString
 PUT {{base}}/api/v1/security/account/password
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "password": "nouveau-2026-mot",
+  "password": "nouveau-nouveau",
   "ticket": "{{ticket}}"
 }
 HTTP 204
@@ -87,7 +87,7 @@ bytes count == 0
 
 GET {{base}}/api/v1/session
 [BasicAuth]
-{{uid}}: nouveau-2026-mot
+{{uid}}: nouveau-nouveau
 HTTP 200
 [Asserts]
 jsonpath "$.userId" == "{{uid}}"
@@ -124,7 +124,7 @@ PUT {{base}}/api/v1/security/account/password
 [BasicAuth]
 alice: demo-alice-2026
 {
-  "password": "nouveau-2026-mot",
+  "password": "nouveau-nouveau",
   "ticket": "faux-ticket"
 }
 HTTP 403

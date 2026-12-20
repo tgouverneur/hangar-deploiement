@@ -1,0 +1,23 @@
+# Faux positifs de Gitleaks (generic-api-key), relus à la vérification de la vague 1 (2026-12-20) : mots de passe
+# d'essai inventés des preuves (« preuve-… », « nouveau-… », « encore-… »), donnés à des comptes que la preuve crée puis
+# supprime sur la pile d'essai ; publiés par le commit cd741e334f (historique non réécrit, BRIEF règle 16), remplacés
+# depuis par des valeurs que Gitleaks ne prend pas pour des clés. Lu par [confidentialite] (option -i).
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-004/creer.hurl:generic-api-key:21
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-004/creer.hurl:generic-api-key:37
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-004/creer.hurl:generic-api-key:52
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-005/ecran.spec.ts:generic-api-key:8
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-005/modifier.hurl:generic-api-key:21
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-007/ecran.spec.ts:generic-api-key:8
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-007/supprimer.hurl:generic-api-key:45
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-008/ecran.spec.ts:generic-api-key:8
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-008/mot-de-passe.hurl:generic-api-key:22
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-013/supprimer-role.hurl:generic-api-key:37
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-064/ecran.spec.ts:generic-api-key:12
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-064/mon-mot-de-passe.hurl:generic-api-key:34
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-064/mon-mot-de-passe.hurl:generic-api-key:50
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-064/mon-mot-de-passe.hurl:generic-api-key:70
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-087/invalidation.hurl:generic-api-key:22
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-093/cache.hurl:generic-api-key:22
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-094/duree-cache.hurl:generic-api-key:22
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SECURITE-097/stockage.hurl:generic-api-key:37
+cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SOCLE-046/controles-saisie.hurl:generic-api-key:21

@@ -9,8 +9,8 @@ test('Create local user : créé à l’écran, relu par l’API', async ({ page
   await page.getByLabel('Last name').fill('Ecran');
   await page.getByLabel('Email').fill('essai@example.org');
   await page.getByLabel('Status').selectOption({ label: 'Active' });
-  await page.getByRole('textbox', { name: 'Password', exact: true }).fill('preuve-2026-mot');
-  await page.getByLabel('Confirm password').fill('preuve-2026-mot');
+  await page.getByRole('textbox', { name: 'Password', exact: true }).fill('preuve-preuve');
+  await page.getByLabel('Confirm password').fill('preuve-preuve');
   await page.getByRole('checkbox', { name: 'Developers (demo-dev)' }).check();
   await page.getByRole('button', { name: 'Create user' }).click();
   await expect(message(page)).toContainText(`User ${id} created`);

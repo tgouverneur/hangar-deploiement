@@ -9,17 +9,17 @@ test('Change my password : mot de passe actuel puis nouveau deux fois ; le nouve
     id: role, name: 'Change own password', source: 'local', privileges: ['hangar-userschangepw'], roles: [] } })).status()).toBe(201);
   expect((await ctx.post('/api/v1/security/local-users', { headers: ctx.xsrf, data: {
     userId: id, firstName: 'Essai', lastName: 'Ecran', email: 'essai@example.org', status: 'active',
-    password: 'preuve-2026-mot', roles: [role] } })).status()).toBe(201);
-  await connecter(page, id, 'preuve-2026-mot', '/account');
+    password: 'preuve-preuve', roles: [role] } })).status()).toBe(201);
+  await connecter(page, id, 'preuve-preuve', '/account');
   await page.getByRole('button', { name: 'Change password' }).click();
   const d = page.getByRole('dialog', { name: 'Change password' });
-  await d.getByLabel('Current password').fill('preuve-2026-mot');
-  await d.getByLabel('New password').fill('nouveau-2026-mot');
-  await d.getByLabel('Confirm password').fill('nouveau-2026-mot');
+  await d.getByLabel('Current password').fill('preuve-preuve');
+  await d.getByLabel('New password').fill('nouveau-nouveau');
+  await d.getByLabel('Confirm password').fill('nouveau-nouveau');
   await d.getByRole('button', { name: 'Change password' }).click();
   await expect(d).toHaveCount(0);
   const essai = await (await import('@playwright/test')).request.newContext({ baseURL: process.env['BASE_URL'],
-    extraHTTPHeaders: { Authorization: `Basic ${Buffer.from(`${id}:nouveau-2026-mot`).toString('base64')}` } });
+    extraHTTPHeaders: { Authorization: `Basic ${Buffer.from(`${id}:nouveau-nouveau`).toString('base64')}` } });
   expect((await (await essai.get('/api/v1/session')).json()).userId).toBe(id);
   await ctx.delete(`/api/v1/security/users/local/${id}`, { headers: ctx.xsrf });
   await ctx.delete(`/api/v1/security/roles/${role}`, { headers: ctx.xsrf });

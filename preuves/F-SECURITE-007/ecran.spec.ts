@@ -5,7 +5,7 @@ test('Delete user : confirmation, puis l’utilisateur n’existe plus ; pas de 
   const id = unique('e7');
   expect((await ctx.post('/api/v1/security/local-users', { headers: ctx.xsrf, data: {
     userId: id, firstName: 'Essai', lastName: 'Ecran', email: 'essai@example.org', status: 'active',
-    password: 'preuve-2026-mot', roles: ['demo-dev'] } })).status()).toBe(201);
+    password: 'preuve-preuve', roles: ['demo-dev'] } })).status()).toBe(201);
 
   await connecter(page, undefined, undefined, `/access/users/local/${id}`);
   await page.getByRole('button', { name: 'Delete user' }).click();

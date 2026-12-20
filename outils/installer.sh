@@ -47,6 +47,8 @@ for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do
     branche="$(git -C "$dir" branch --show-current)"
     if [[ "$branche" == main && -z "$(git -C "$dir" status --porcelain)" ]]; then
       timeout 120 git -C "$dir" pull -q --ff-only || echec "mise à jour de $nom impossible (git pull --ff-only)"
+      # Le serveur embarque les contrats en sous-module : git pull ne le suit pas (défaut vu en vague 1).
+      timeout 120 git -C "$dir" submodule update -q --init --recursive || echec "mise à jour des sous-modules de $nom impossible"
       info "$nom à jour ($(git -C "$dir" rev-parse --short HEAD))"
     else
       info "$nom non mis à jour (branche ${branche:-détachée}, ou modifications locales) : laissé tel quel"

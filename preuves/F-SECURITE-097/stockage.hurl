@@ -34,7 +34,7 @@ X-XSRF-TOKEN: {{xsrf}}
   "lastName": "Preuve",
   "email": "essai@example.org",
   "status": "active",
-  "password": "preuve-2026-mot",
+  "password": "preuve-preuve",
   "roles": ["{{rid}}"]
 }
 HTTP 201

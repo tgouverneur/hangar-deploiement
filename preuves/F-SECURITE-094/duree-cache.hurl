@@ -19,7 +19,7 @@ X-XSRF-TOKEN: {{xsrf}}
   "lastName": "Preuve",
   "email": "essai@example.org",
   "status": "active",
-  "password": "preuve-2026-mot",
+  "password": "preuve-preuve",
   "roles": ["demo-ops"]
 }
 HTTP 201
@@ -29,7 +29,7 @@ v: jsonpath "$.version"
 
 GET {{base}}/api/v1/security/roles
 [BasicAuth]
-{{uid}}: preuve-2026-mot
+{{uid}}: preuve-preuve
 HTTP 200
 [Asserts]
 jsonpath "$.items" count > 0
@@ -51,7 +51,7 @@ jsonpath "$.roles" not includes "demo-ops"
 
 GET {{base}}/api/v1/security/roles
 [BasicAuth]
-{{uid}}: preuve-2026-mot
+{{uid}}: preuve-preuve
 HTTP 403
 [Asserts]
 jsonpath "$.code" == "auth.forbidden"

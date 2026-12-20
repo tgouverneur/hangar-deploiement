@@ -19,7 +19,7 @@ X-XSRF-TOKEN: {{xsrf}}
   "lastName": "Preuve",
   "email": "essai@example.org",
   "status": "active",
-  "password": "preuve-2026-mot",
+  "password": "preuve-preuve",
   "roles": ["demo-dev"]
 }
 HTTP 201
@@ -29,7 +29,7 @@ uid: jsonpath "$.userId"
 PUT {{base}}/api/v1/security/local-users/{{uid}}/password
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "password": "nouveau-2026-mot"
+  "password": "nouveau-nouveau"
 }
 HTTP 400
 [Asserts]
@@ -50,7 +50,7 @@ jsonpath "$.ticket" isString
 PUT {{base}}/api/v1/security/local-users/{{uid}}/password
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "password": "nouveau-2026-mot",
+  "password": "nouveau-nouveau",
   "ticket": "{{ticket}}"
 }
 HTTP 204
@@ -60,7 +60,7 @@ bytes count == 0
 PUT {{base}}/api/v1/security/local-users/{{uid}}/password
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "password": "encore-2026-mot",
+  "password": "encore-encore",
   "ticket": "{{ticket}}"
 }
 HTTP 403
@@ -69,7 +69,7 @@ jsonpath "$.code" == "securite.confirmation.expired"
 
 GET {{base}}/api/v1/session
 [BasicAuth]
-{{uid}}: nouveau-2026-mot
+{{uid}}: nouveau-nouveau
 HTTP 200
 [Asserts]
 jsonpath "$.userId" == "{{uid}}"

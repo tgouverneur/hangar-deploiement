@@ -5,7 +5,7 @@ test('Edit user : identifiant figé ; nom changé à l’écran, relu par l’AP
   const id = unique('e5');
   expect((await ctx.post('/api/v1/security/local-users', { headers: ctx.xsrf, data: {
     userId: id, firstName: 'Essai', lastName: 'Ecran', email: 'essai@example.org', status: 'active',
-    password: 'preuve-2026-mot', roles: ['demo-dev'] } })).status()).toBe(201);
+    password: 'preuve-preuve', roles: ['demo-dev'] } })).status()).toBe(201);
 
   await connecter(page, undefined, undefined, `/access/users/local/${id}`);
   await expect(page.getByLabel('User ID')).not.toBeEditable();
