@@ -5,6 +5,9 @@
 #
 # Défaut du dossier : <racine>/hangar-<composant> (deploiement : ce dépôt). Dans Docker uniquement.
 # - vocabulaire (tous) : aucun mot de outils/mots-interdits.txt dans ce que l'écran affiche ;
+# - textes de l'origine (frontend, D-019) : aucun texte des fichiers de traduction (src/i18n/*.json) identique à un texte
+#   de nexus-public (outils/textes-origine.py, image python ; nexus-public : $HANGAR_NEXUS, sinon le premier
+#   nexus-public trouvé en remontant depuis ce dépôt ; introuvable : échec, jamais « conforme » sans comparaison) ;
 # - contrats : outils/verifier-contrat.sh ;
 # - backend : outils/tester.sh du serveur s'il existe (PostgreSQL et MinIO de test, mvn verify), sinon ./mvnw -B verify
 #   (maven:3-eclipse-temurin-25 ; compile, tests, style et conformité au contrat que le projet branche sur verify) ;
@@ -49,6 +52,22 @@ vocabulaire() {
   ok "vocabulaire : aucun mot interdit"
 }
 
+# D-019 : les textes de l'écran sont reformulés, jamais recopiés de nexus-public.
+textes_origine() {
+  local d="$1" nexus="${HANGAR_NEXUS:-}" r f fichiers=()
+  if [[ -z "$nexus" ]]; then
+    r="$DEPLOIEMENT"
+    for _ in 1 2 3 4 5; do r="$(dirname "$r")"; [[ -d "$r/nexus-public/public" ]] && { nexus="$r/nexus-public"; break; }; done
+  fi
+  [[ -n "$nexus" && -d "$nexus/public" ]] || { erreur "nexus-public introuvable (HANGAR_NEXUS) : textes de l'écran non comparés (D-019)"; return 1; }
+  shopt -s nullglob; for f in "$d"/src/i18n/*.json; do fichiers+=("/d/${f#"$d"/}"); done; shopt -u nullglob
+  ((${#fichiers[@]})) || { ok "textes de l'origine : aucun fichier de traduction"; return 0; }
+  docker run --rm -u "$uidgid" -v "$nexus:/nexus:ro" -v "$d:/d:ro" -v "$OUTILS:/o:ro" "$IMG_PYTHON" \
+    python -I /o/textes-origine.py /nexus "${fichiers[@]}" --permis /o/textes-origine-permis.txt \
+    || { erreur "texte(s) de l'écran identique(s) à nexus-public : à reformuler (D-019)"; return 1; }
+  ok "textes de l'origine : aucun texte de l'écran recopié (D-019)"
+}
+
 controler_un() {
   local c="$1" d="$2"
   [[ -d "$d" ]] || echec "$c : dossier introuvable : $d"
@@ -72,6 +91,7 @@ controler_un() {
         || echec "$c : compilation, tests ou contrôles Maven en échec" ;;
     frontend)
       [[ -f "$d/package.json" ]] || echec "$c : pas de package.json dans $d"
+      textes_origine "$d" || echec "$c : textes de l'origine (D-019)"
       mkdir -p "$DEPLOIEMENT/.etat/cache-npm"
       local script sous copie liste f differents=()
       # Copie de travail : fichiers suivis et nouveaux non ignorés (comme ce qui serait commité).

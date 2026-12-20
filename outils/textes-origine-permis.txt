@@ -1,0 +1,2 @@
+# Textes de l'écran identiques à nexus-public, acceptés (D-019) : un texte normalisé par ligne (minuscules, sans
+# ponctuation), avec la décision ou la raison en commentaire au-dessus. Vide : aucune exception.
