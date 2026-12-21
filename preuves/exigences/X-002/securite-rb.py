@@ -73,7 +73,7 @@ try:
     verif('réglages : 77 jours (instance 1)', api(1, 'PUT', '/security/user-tokens/settings', dict(DEMO, expirationDays=77))[0], 200)
     attendre("77 jours vus par l'instance 2", 77, lambda: api(2, 'GET', '/security/user-tokens/settings')[1].get('expirationDays'))
     verif('réglages de la démonstration (instance 2)', api(2, 'PUT', '/security/user-tokens/settings', DEMO)[0], 200)
-    verif('royaumes local et user-token (instance 1)', api(1, 'PUT', '/security/realms', {'active': ['local-authenticating', 'ldap', 'user-token', 'default-role']})[0], 200)
+    verif('royaumes local et user-token (instance 1)', api(1, 'PUT', '/security/realms', {'active': ['local-authenticating', 'ldap', 'user-token', 'npm-token', 'default-role']})[0], 200)
 
     # Jeton d'un utilisateur.
     u = f'x002-j-{uuid.uuid4().hex[:8]}'
@@ -101,13 +101,13 @@ try:
     verif("nouveau jeton accepté par l'instance 1", api(1, 'GET', '/security/account', auth=jeton)[0], 200)
     verif('royaume user-token retiré (instance 1)', api(1, 'PUT', '/security/realms', {'active': ['local-authenticating']})[0], 200)
     attendre("jeton refusé par l'instance 2", 401, lambda: api(2, 'GET', '/security/account', auth=jeton)[0])
-    verif('royaume user-token remis (instance 2)', api(2, 'PUT', '/security/realms', {'active': ['local-authenticating', 'ldap', 'user-token', 'default-role']})[0], 200)
+    verif('royaume user-token remis (instance 2)', api(2, 'PUT', '/security/realms', {'active': ['local-authenticating', 'ldap', 'user-token', 'npm-token', 'default-role']})[0], 200)
     attendre("jeton accepté par l'instance 1", 200, lambda: api(1, 'GET', '/security/account', auth=jeton)[0])
     api(1, 'DELETE', f'/security/users/local/{u}')
     api(1, 'DELETE', f'/security/roles/{role}')
 finally:
     api(1, 'PUT', '/security/user-tokens/settings', DEMO)
-    api(1, 'PUT', '/security/realms', {'active': ['local-authenticating', 'ldap', 'user-token', 'default-role']})
+    api(1, 'PUT', '/security/realms', {'active': ['local-authenticating', 'ldap', 'user-token', 'npm-token', 'default-role']})
     api(1, 'DELETE', f'/security/certificates/{ID}')
 
 print(f'{ok} OK, {ko} échec(s)')

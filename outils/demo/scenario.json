@@ -354,11 +354,24 @@
           "local-authenticating",
           "ldap",
           "user-token",
+          "npm-token",
           "default-role"
         ]
       },
       "attendu": [
         200
+      ]
+    },
+    {
+      "nom": "SECURITE : secrets rechiffrés avec la clé k1 du fichier de clés de la pile, une seule clé en usage (F-SECURITE-070, 102, RG-ADMIN-050)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/secrets/re-encryption",
+      "corps": {
+        "keyId": "k1"
+      },
+      "attendu": [
+        202,
+        409
       ]
     },
     {
