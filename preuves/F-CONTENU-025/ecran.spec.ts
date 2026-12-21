@@ -23,7 +23,7 @@ test('Recherche Apt', async ({ page }) => {
     'apt.asset1': { name: 'preuve-zst_1.0_amd64.deb', mimeType: 'application/vnd.debian.binary-package', buffer: deb } } });
   expect(r.status(), await r.text()).toBe(201);
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Apt', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Apt', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/apt$/);
   await page.getByLabel('Name', { exact: true }).fill('preuve-zst');
   await page.keyboard.press('Enter');

@@ -8,7 +8,7 @@ test('Recherche Raw', async ({ page }) => {
   const f = `${unique('preuve-fichier')}.txt`;
   await envoiRaw(ctx, nom, 'docs', f, 'x');
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Raw', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Raw', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/raw$/);
   await page.getByRole('textbox').first().fill(`docs/${f}`);
   await page.keyboard.press('Enter');

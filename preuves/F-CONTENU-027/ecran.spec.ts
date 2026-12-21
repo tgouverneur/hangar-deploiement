@@ -12,7 +12,7 @@ test('Recherche Docker', async ({ page }) => {
   const image = `example/${unique('preuve-img')}`;
   await pousserDocker(ctx, nom, image, '1.0');
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Docker', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Docker', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/docker$/);
   await page.getByLabel('Image name', { exact: true }).fill(image);
   await page.keyboard.press('Enter');
