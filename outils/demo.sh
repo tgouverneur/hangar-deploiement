@@ -29,7 +29,40 @@ p="$(projet)"
 ETAT="$DEPLOIEMENT/.etat/demo"; mkdir -p "$ETAT"
 volume_cree="$(docker volume inspect -f '{{.CreatedAt}}' "${p}_postgres" 2>/dev/null || echo aucun)"
 
+# Annuaire de démonstration (SECURITE, F-SECURITE-032 à 042) dans l'OpenLDAP de la pile (D-003), avant les étapes : branche
+# de outils/demo/ldap-demo.ldif, compte de lecture cn=readonly avec un droit de lecture sur tout l'annuaire (règle d'accès
+# ajoutée une fois, par ldapi dans le conteneur), mots de passe de .env (HANGAR_LDAP_LECTURE_MOT_DE_PASSE,
+# HANGAR_DEMO_LDAP_MOT_DE_PASSE), jamais affichés ni écrits dans un dépôt. Rejouable : une entrée déjà là est gardée.
+annuaire_demo() {
+  local ldif="$OUTILS/demo/ldap-demo.ldif" base
+  [[ -f "$ldif" ]] || return 0
+  if ! compose ps --status running --services 2>/dev/null | grep -qx openldap; then
+    info "annuaire : OpenLDAP ne tourne pas dans la pile $(projet), rien chargé"; return 0
+  fi
+  base="dc=$(valeur_env HANGAR_LDAP_DOMAIN example.org | sed 's/\./,dc=/g')"
+  [[ "$base" == "dc=example,dc=org" ]] || { erreur "annuaire : $ldif suppose le domaine example.org (HANGAR_LDAP_DOMAIN)"; return 1; }
+  compose exec -T -e "A=$(valeur_env HANGAR_LDAP_ADMIN_PASSWORD)" -e "L=$(valeur_env HANGAR_LDAP_LECTURE_MOT_DE_PASSE)" \
+    -e "U=$(valeur_env HANGAR_DEMO_LDAP_MOT_DE_PASSE)" -e "LDIF=$(cat "$ldif")" openldap sh -c '
+    set -e
+    B=dc=example,dc=org; H=ldap://127.0.0.1:389
+    { printf "%s\n\n" "$LDIF"; printf "dn: cn=readonly,%s\nobjectClass: simpleSecurityObject\nobjectClass: organizationalRole\ncn: readonly\nuserPassword: %s\n" "$B" "$L"; } \
+      | ldapadd -c -x -H "$H" -D "cn=admin,$B" -w "$A" >/dev/null 2>&1 || true
+    for dn in "cn=readonly,$B:$L" "uid=ldapuser,ou=people,$B:$U" "uid=ldapdan,ou=people,$B:$U"; do
+      ldappasswd -x -H "$H" -D "cn=admin,$B" -w "$A" -s "${dn#*:}" "${dn%%:*}" >/dev/null
+    done
+    if ! ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b "olcDatabase={1}mdb,cn=config" olcAccess 2>/dev/null | tr -d "\n " \
+        | grep -q "dn.exact=\"cn=readonly,$B\"read"; then
+      printf "dn: olcDatabase={1}mdb,cn=config\nchangetype: modify\nadd: olcAccess\nolcAccess: {0}to * by dn.exact=\"cn=readonly,%s\" read by * break\n" "$B" \
+        | ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null
+    fi
+    ldapsearch -x -H "$H" -D "cn=readonly,$B" -w "$L" -b "ou=groups,$B" -LLL "(cn=ldap-developers)" cn | grep -q "^cn: ldap-developers"
+  ' || { erreur "annuaire : chargement de $ldif dans OpenLDAP refusé"; return 1; }
+  ok "annuaire de démonstration chargé dans OpenLDAP (ldapuser, ldapdan, ldap-developers, ldap-operators, cn=readonly)"
+}
+((VERIF)) || annuaire_demo || exit 1
+
 HANGAR_DEMO_U="$(valeur_env HANGAR_DEMO_UTILISATEUR)" HANGAR_DEMO_M="$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
+HANGAR_DEMO_LDAP_LECTURE_MDP="$(valeur_env HANGAR_LDAP_LECTURE_MOT_DE_PASSE)" \
 python3 - "$SCENARIO" "$BASE" "$ETAT/$p.json" "$volume_cree" "$FORCER" "$VERIF" <<'PY'
 import base64, hashlib, json, os, re, sys, urllib.request, urllib.error
 scenario, base, tampon, volume, forcer, verif = sys.argv[1], sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5] == "1", sys.argv[6] == "1"
@@ -92,13 +125,23 @@ def multipart(champs):
     out += f"--{limite}--\r\n".encode()
     return out, f"multipart/form-data; boundary={limite}"
 
+# Variables du scénario remplacées à l'envoi (jamais écrites dans le scénario) : ${HANGAR_DEMO_LDAP_LECTURE_MDP}, mot de passe
+# du compte de lecture de l'annuaire. Les autres ${…} (par exemple ${username} d'un modèle LDAP) restent tels quels.
+VARIABLES = {"${HANGAR_DEMO_LDAP_LECTURE_MDP}": os.environ.get("HANGAR_DEMO_LDAP_LECTURE_MDP", "")}
+def remplacer(v):
+    if isinstance(v, dict): return {k: remplacer(x) for k, x in v.items()}
+    if isinstance(v, list): return [remplacer(x) for x in v]
+    if isinstance(v, str):
+        for nom, valeur in VARIABLES.items(): v = v.replace(nom, valeur)
+    return v
+
 def appel(e):
     # « corps » : JSON ; « corpsTexte » : corps brut (avec « entetes », par exemple un fichier envoyé à /repository/…) ;
     # « multipart » : formulaire multipart (envoi de composants, CONTENU).
     entetes = {"Authorization": auth, "Content-Type": "application/json", "Accept": "application/json"}
     corps = None
     if "corps" in e:
-        corps = json.dumps(e["corps"]).encode()
+        corps = json.dumps(remplacer(e["corps"])).encode()
     elif "corpsTexte" in e:
         corps = e["corpsTexte"].encode()
         entetes["Content-Type"] = "application/octet-stream"

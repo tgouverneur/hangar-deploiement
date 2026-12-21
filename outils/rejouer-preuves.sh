@@ -169,6 +169,8 @@ if ((${#hurls[@]})); then
     --variable "docker_prefixe=$docker_prefixe" \
     --secret "mot_de_passe=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
     --secret "s3_cle=$(valeur_env HANGAR_S3_ACCESS_KEY)" --secret "s3_secret=$(valeur_env HANGAR_S3_SECRET_KEY)" \
+    --secret "ldap_lecture=$(valeur_env HANGAR_LDAP_LECTURE_MOT_DE_PASSE)" \
+    --secret "ldap_mot_de_passe=$(valeur_env HANGAR_DEMO_LDAP_MOT_DE_PASSE)" \
     "${arguments[@]}" >&2 || true
   while read -r r nom; do
     if [[ "$r" == ok ]]; then ok "$nom"; else defauts+=("$nom : rejouée, en échec"); fi
