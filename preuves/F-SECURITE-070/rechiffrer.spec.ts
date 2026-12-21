@@ -37,7 +37,7 @@ test('Rechiffrer les secrets avec une autre clé du fichier, puis revenir à k1'
   await expect.poll(async () => (await soumettre('k1')).status(), { timeout: 120_000, intervals: [1000] }).toBe(202);
   // La tâche masquée n'apparaît ni dans la liste des tâches ni parmi les types créables (RG-TRAITEMENTS-002).
   expect(await (await ctx.get('/api/v1/tasks?size=100')).text()).not.toContain(id);
-  expect(await (await ctx.get('/api/v1/task-kinds?size=100')).text()).not.toContain('security.secrets.re-encrypt');
+  expect(await (await ctx.get('/api/v1/task-kinds?size=100')).text()).not.toContain('secrets.re-encryption');
 
   // Les résultats des contrôles sont republiés toutes les 15 s par chaque instance.
   await expect.poll(async () => (await controle(ctx, 'Re-encryption')).map((c) => c.message),
