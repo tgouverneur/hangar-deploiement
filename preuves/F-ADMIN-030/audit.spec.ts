@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-ADMIN-030 : journal d'audit (Playwright, par l'API de la pile) : une capacité créée puis supprimée est inscrite dans
 // audit/audit.log de l'instance qui a traité la demande (une ou l'autre : les deux journaux sont lus). F-ADMIN-031 : audit
 // des capacités. Capacité « Audit trail » active (démonstration).

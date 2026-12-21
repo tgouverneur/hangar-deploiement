@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-ADMIN-029 : capacité « Audit trail » (RG-ADMIN-027) : coupée, une modification n'est inscrite dans le journal d'audit
 // d'aucune instance ; remise, la modification suivante l'est. La capacité est toujours remise active à la fin.
 import { api, expect, test, unique } from '../aide-ecrans';

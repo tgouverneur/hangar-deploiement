@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : accès invité coupé ou rétabli)
 // F-SECURITE-066 : preuve d'écran (Playwright), contre la pile. Login (D-022) : écran plein, jamais une fenêtre ; invité coupé : toute page y mène puis y revient.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 

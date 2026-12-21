@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : accès invité coupé ou rétabli)
 // F-SECURITE-068 : preuve d'écran (Playwright), contre la pile. Continue as guest (D-022) : proposé si l’invité est permis ; « Sign in » mène au même écran plein, « Continue as guest » ramène à la page.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 

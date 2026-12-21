@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-ADMIN-014 : second écran de la fonction Capabilities (un seul écran dans Hangar) : même parcours que F-ADMIN-013.
 // address » (F-ADMIN-015), sa fiche, puis suppression (F-ADMIN-019).
 import { api, connecter, expect, test } from '../aide-ecrans';

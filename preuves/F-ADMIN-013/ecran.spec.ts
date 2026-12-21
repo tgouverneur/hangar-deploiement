@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-ADMIN-013 : preuve d'écran (Playwright), contre la pile. « Capabilities » : liste, création d'une capacité « Public
 // address » (F-ADMIN-015), sa fiche, puis suppression (F-ADMIN-019).
 import { api, connecter, expect, test } from '../aide-ecrans';

@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : accès invité coupé ou rétabli)
 // F-COQUILLE-049 : preuve d'écran (Playwright), contre la pile. Accueil : « Welcome to Hangar » pour l’invité et l’utilisateur.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 

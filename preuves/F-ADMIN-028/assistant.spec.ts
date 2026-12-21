@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-ADMIN-028 : capacité interne « Onboarding wizard » (RG-ADMIN-026) : créée automatiquement et active (export
 // capabilities du support ZIP), mais ni listée ni acceptée par l'API ; l'assistant n'est plus requis sur cette pile déjà
 // mise en service (GET /onboarding).

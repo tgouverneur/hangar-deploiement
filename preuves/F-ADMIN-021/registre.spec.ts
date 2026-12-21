@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-ADMIN-021 : registre et cycle de vie des capacités (RG-ADMIN-013, RG-ADMIN-018, RG-ADMIN-021) : chaque capacité listée a
 // un type exposé et un état ; la capacité système de l'ordonnanceur est active ; une capacité « Public address » créée puis
 // coupée est vue « off » par les deux instances (table lue à chaque appel), puis « active » une fois remise ; supprimée,

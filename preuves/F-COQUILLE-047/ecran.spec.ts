@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : accès invité coupé ou rétabli)
 // F-COQUILLE-047 : preuve d'écran (Playwright), contre la pile. En-tête : « Sign in » sans utilisateur ; compte de l’utilisateur connecté vers My account.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 

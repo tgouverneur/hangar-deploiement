@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : capacités uniques de la grappe : adresse publique, audit, assistant)
 // F-STOCKAGE-066 : audit de la configuration des stockages (Playwright, par l'API de la pile) : avec « Audit trail » active,
 // la création et la suppression d'un stockage sont inscrites ; capacité désactivée, rien n'est inscrit. Rétablie à la fin.
 import { api, expect, test, unique } from '../aide-ecrans';
