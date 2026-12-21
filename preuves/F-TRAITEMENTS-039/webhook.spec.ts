@@ -54,7 +54,8 @@ test('Webhook : appel signé, un seul pour la grappe, avec nœud et initiateur',
     expect(a.entetes['X-Hangar-Webhook-Signature']).toBe(createHmac('sha1', cle).update(Buffer.from(a.corps, 'utf8')).digest('hex'));
     expect(Object.keys(a.entetes).some((k) => /nexus/i.test(k))).toBe(false);
     expect(a.json.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-    expect(a.json.nodeId).toMatch(/^backend-[12]$/);
+    // nodeId : identifiant de l'instance (comme l'enregistrement d'audit, RG-ADMIN-028 ; preuve F-ADMIN-027), pas son nom.
+    expect(a.json.nodeId).toMatch(/^[0-9A-F]{40}$/);
     expect(a.json.initiator).toMatch(new RegExp(`^${UTILISATEUR}/`));
     expect(a.json.audit).toBeTruthy();
     expect(JSON.stringify(a.json.audit)).toContain(journal);
