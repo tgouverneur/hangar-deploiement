@@ -31,6 +31,10 @@
 # Refusé : une fonction livrée sans preuve ; une preuve sans réponse attendue (« HTTP <code> ») ou sans [Asserts] ;
 # une preuve d'écran sans expect( ; une preuve dont une assertion échoue. Identifiants : HANGAR_DEMO_UTILISATEUR / HANGAR_DEMO_MOT_DE_PASSE (.env),
 # passés en secret (masqués dans les journaux).
+# D-028 : une fonction observable seulement en tuant une instance (reprise d'une tâche, bascule) a pour preuve un fichier
+# <preuves>/<F-…>/x002 qui nomme un scénario de <preuves>/exigences/X-002/ joué depuis l'hôte, par le répartiteur
+# (python3 <scénario> <base> <mot de passe administrateur> <projet>, ex. reprise.py) : joué en dernier, seul, après les
+# preuves d'écran, puis les deux instances doivent répondre de nouveau (120 s). Refusé : un nom hors de ce dossier.
 # Code 0 : toutes les preuves passent ; 1 : la liste des preuves en défaut.
 . "$(dirname "$0")/lib.sh"
 
@@ -102,10 +106,14 @@ webhooks="$(adresse_webhooks)"
 docker_prefixe=$((debut_docker / 100))
 
 # 1. Contrôles de forme, sans rien jouer ; listes des preuves à jouer (chemins relatifs à <preuves>).
-defauts=(); hurls=(); ecrans=(); ecrans_seuls=()
+defauts=(); hurls=(); ecrans=(); ecrans_seuls=(); scenarios=()
 for f in "${fonctions[@]}"; do
   shopt -s nullglob; ph=("$PREUVES/$f"/*.hurl); pe=("$PREUVES/$f"/*.spec.ts); shopt -u nullglob
-  if ((${#ph[@]} + ${#pe[@]} == 0)); then defauts+=("$f : aucune preuve ($PREUVES/$f/*.hurl ou *.spec.ts)"); continue; fi
+  if [[ -f "$PREUVES/$f/x002" ]]; then
+    sc="$(tr -d '[:space:]' < "$PREUVES/$f/x002")"
+    if [[ "$sc" =~ ^[a-z0-9-]+\.py$ && -f "$PREUVES/exigences/X-002/$sc" ]]; then scenarios+=("$f/$sc")
+    else defauts+=("$f/x002 : scénario « $sc » absent de $PREUVES/exigences/X-002 (D-028)"); fi
+  elif ((${#ph[@]} + ${#pe[@]} == 0)); then defauts+=("$f : aucune preuve ($PREUVES/$f/*.hurl ou *.spec.ts)"); continue; fi
   for p in "${pe[@]}"; do
     nom="$f/$(basename "$p")"
     if ! grep -q 'expect(' "$p"; then defauts+=("$nom : preuve d'écran sans expect( (résultat non vérifié)"); continue; fi
@@ -202,6 +210,21 @@ if ((${#ecrans[@]} + ${#ecrans_seuls[@]})); then
                ((${#ecrans_seuls[@]} == 0)) || printf '%s\n' "${ecrans_seuls[@]}" | resultats ecran "$RAPPORTS/seules.json"; })
   fi
 fi
+
+# 4. Scénarios D-028 (une instance tuée) : en dernier, un à la fois ; les deux instances doivent revenir ensuite.
+for sc in "${scenarios[@]}"; do
+  f="${sc%%/*}"; nom="${sc#*/}"
+  info "$f : scénario X-002 $nom (D-028, une instance tuée)"
+  if python3 -I "$PREUVES/exigences/X-002/$nom" "$BASE" "$(valeur_env HANGAR_ADMIN_PASSWORD)" "$(projet)" >&2; then
+    ok "$f/x002 ($nom)"
+  else
+    defauts+=("$f/x002 ($nom) : rejoué, en échec")
+  fi
+  for b in backend-1 backend-2; do
+    attendre 120 docker exec "$(projet)-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" \
+      || defauts+=("$f/x002 : $b ne revient pas après le scénario")
+  done
+done
 
 if ((${#defauts[@]})); then for d in "${defauts[@]}"; do erreur "$d"; done; echec "${#defauts[@]} preuve(s) en défaut"; fi
 ok "${#fonctions[@]} fonction(s) rejouée(s) de bout en bout"
