@@ -1594,6 +1594,61 @@
       ]
     },
     {
+      "nom": "FORMATS : dépôt maven2 group maven-public-ex (maven-releases-ex, demo-maven) : l'adresse à donner à mvn",
+      "methode": "POST",
+      "chemin": "/api/v1/repositories",
+      "corps": {
+        "name": "maven-public-ex",
+        "format": "maven2",
+        "kind": "group",
+        "online": true,
+        "storage": {
+          "name": "default",
+          "checkContentType": false
+        },
+        "maven": {
+          "versionPolicy": "RELEASE",
+          "layoutPolicy": "STRICT",
+          "contentDisposition": "INLINE"
+        },
+        "group": {
+          "memberNames": [
+            "maven-releases-ex",
+            "demo-maven"
+          ]
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "FORMATS : tâche « Maven: publish index files » de maven-public-ex (index fusionné du groupe, F-FORMATS-035 ; à la demande)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "maven.publish-index",
+        "name": "Publish Maven index of maven-public-ex",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {
+          "repositoryName": "maven-public-ex"
+        },
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
       "nom": "CONTENU : envoi maven com.example:lib-demo:1.0 (jar, sources, POM généré) dans demo-maven",
       "methode": "POST",
       "chemin": "/api/v1/components?repository=demo-maven",
