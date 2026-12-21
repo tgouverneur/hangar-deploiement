@@ -31,6 +31,8 @@ x-serveur: &serveur
     HANGAR_JAVA_MIN_MEM: ${HANGAR_JAVA_MIN_MEM:-256m}
     HANGAR_STORAGE_TYPE: ${HANGAR_STORAGE_TYPE:-fichier}
     HANGAR_STORAGE_DIR: /var/lib/hangar/blobs
+    # Fichier de clés des secrets (RG-SECURITE-122 : plusieurs clés, une active), créé par outils/installer.sh.
+    HANGAR_SECRETS_KEY_FILE: /etc/hangar/secrets/keys.json
     # Mot de passe du premier administrateur « admin » (valeur d'essai de .env) ; vide : tiré au hasard par le serveur.
     HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
     HANGAR_S3_ENDPOINT: http://minio:9000
@@ -57,6 +59,8 @@ x-serveur: &serveur
     - stockage-fichier:/var/lib/hangar
     # RG-SOCLE-132 : liste des hôtes distants ajoutés, écrite par les serveurs, lue par la sortie.
     - sortie-hotes:/var/lib/hangar-sortie
+    # RG-SECURITE-122 : fichier de clés des secrets (outils/installer.sh), en lecture seule.
+    - ./secrets:/etc/hangar/secrets:ro
   networks: [interne]
   depends_on:
     postgres: { condition: service_healthy }

@@ -54,6 +54,18 @@ ajouter_port() {
 ajouter_port HANGAR_PORT_WEBHOOKS 10 "récepteur de webhooks, D-027"
 ajouter_port HANGAR_PORT_HTTPS 363 "HTTPS du répartiteur, RG-SOCLE-059"
 
+# Fichier de clés des secrets (RG-SECURITE-122, 123, F-SECURITE-070) : deux clés aléatoires, « k1 » active, tirées une seule
+# fois pour cette pile (jamais suivi par git : secrets/ dans .gitignore) ; monté en lecture seule dans les serveurs
+# (HANGAR_SECRETS_KEY_FILE). Lisible par l'utilisateur du conteneur (uid différent de celui du poste) : 0644 dans un dossier
+# propre à la pile ; une installation réelle fournit son propre fichier, lisible par Hangar seul.
+if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
+  mkdir -p "$DEPLOIEMENT/secrets"
+  cle() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
+  ( umask 022; printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}, {"id": "k2", "key": "%s"}]}\n' "$(cle)" "$(cle)" \
+      > "$DEPLOIEMENT/secrets/keys.json" )
+  info "secrets/keys.json créé (clés k1 et k2, k1 active)"
+fi
+
 # 2. Dépôts applicatifs
 for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do
   rel="$(valeur_env "$var")"
