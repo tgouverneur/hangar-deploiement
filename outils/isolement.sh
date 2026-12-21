@@ -33,7 +33,7 @@ REFERENCE_D003=(
   deb.debian.org security.debian.org archive.ubuntu.com security.ubuntu.com ports.ubuntu.com
   registry.npmjs.org
   pypi.org files.pythonhosted.org
-  registry-1.docker.io auth.docker.io production.cloudflare.docker.com
+  registry-1.docker.io auth.docker.io production.cloudflare.docker.com production.cloudfront.docker.com
   charts.helm.sh
 )
 

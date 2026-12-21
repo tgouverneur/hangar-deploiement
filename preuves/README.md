@@ -34,3 +34,16 @@ twine, ChartMuseum et mvn par curl : contenu vu par l'arbre, la recherche, l'API
 
 Rejeu limité à l'impact (D-024) : `outils/rejouer-preuves.sh --module CONTENU --echantillon` rejoue les fonctions livrées de
 CONTENU et une fonction livrée de chaque autre module ; sans `--module`, toutes (rejeu complet, dû une fois avant la recette).
+
+Rattrapage E, COQUILLE (vérification) : preuves des pièces communes jouées sur de vrais écrans (aides `aide-coquille.ts` :
+réglages de l'interface changés dans le seul navigateur par l'état reçu, pour l'inactivité d'une minute ou le débogage ;
+`aide-coquille-menu.ts`) ; accès invité coupé (About et adresse inconnue → « Sign in », Q-COQUILLE-007, -008) ; usage du client
+docker compté (F-COQUILLE-052/docker.spec.ts, seule) ; sans droit → 401 / 403 (`sans-droit.hurl`). Exigences :
+`exigences/X-002/coquille-re.py` (en-tête Server et accès invité vus par l'autre instance en 5 s, titre des réglages).
+
+Rattrapage E, FORMATS (vérification) : cas R76 (`F-FORMATS-068/anonyme.hurl`, copié en 069 et 070 : accès anonyme actif, toute
+requête /v2/… sans identifiants en 401, lecteur docker 200 puis 403 à l'envoi, sans droit sur docker 403) ; index Maven
+(`F-FORMATS-030/index.hurl`, copié en 035, 058, 059 : tâches de publication et de retrait, hosted, proxy vers le hosted de la pile
+par le répartiteur, groupe) ; proxy Docker Hub (`F-FORMATS-072`, hôte de diffusion `production.cloudfront.docker.com`) ; proxy npm
+à portée (`F-FORMATS-078`) ; agent utilisateur d'un proxy maven lu par le récepteur D-027 (`F-FORMATS-032`) ; les sept formats
+servis par les deux instances (`F-FORMATS-010`).

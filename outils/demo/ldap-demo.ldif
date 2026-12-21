@@ -1,0 +1,34 @@
+# Annuaire de démonstration de SECURITE (rattrapage E, F-SECURITE-032 à 042), chargé dans l'OpenLDAP de la pile (D-003) par
+# outils/demo.sh. Données fictives (example.org, RFC 2606), reprises de hangar-backend/demo/ldap-demo.ldif. Aucun mot de passe ici :
+# demo.sh les pose depuis .env (HANGAR_DEMO_LDAP_MOT_DE_PASSE, HANGAR_LDAP_LECTURE_MOT_DE_PASSE).
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=org
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=ldapuser,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: ldapuser
+cn: Ldap User
+sn: User
+mail: ldapuser@example.org
+
+dn: uid=ldapdan,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: ldapdan
+cn: Dan Ldap
+sn: Ldap
+mail: ldapdan@example.org
+
+dn: cn=ldap-developers,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: ldap-developers
+uniqueMember: uid=ldapuser,ou=people,dc=example,dc=org
+
+dn: cn=ldap-operators,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: ldap-operators
+uniqueMember: uid=ldapdan,ou=people,dc=example,dc=org

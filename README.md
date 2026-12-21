@@ -59,7 +59,7 @@ aucun secret affiché. Les essais positifs et négatifs sont datés dans `hangar
 | `[controler]` | `outils/controler.sh <backend\|frontend\|contrats\|deploiement\|tout> [dossier]` |
 | `[installer]` | `outils/installer.sh [--sans-maj]` |
 | `[sante]` | `outils/sante.sh [--attente s]` |
-| `[demo]` | `outils/demo.sh [--forcer] [--verifier-seulement]` (scénario : `outils/demo/scenario.json`) |
+| `[demo]` | `outils/demo.sh [--forcer] [--verifier-seulement]` (scénario : `outils/demo/scenario.json` ; charge d'abord `outils/demo/ldap-demo.ldif` dans `openldap`, avec le compte de lecture `cn=readonly` et les mots de passe `HANGAR_LDAP_LECTURE_MOT_DE_PASSE` et `HANGAR_DEMO_LDAP_MOT_DE_PASSE` de `.env`) |
 | `[rejouer-preuves]` | `outils/rejouer-preuves.sh [--fonction F-…] [--base url]` (preuves : `preuves/<F-…>/*.hurl`) |
 | `[isolement]` | `outils/isolement.sh [--dynamique [--avec-registres]]` |
 | `[confidentialite]` | `outils/confidentialite.sh [dépôt…]` (nexus-public requis : `<racine>/nexus-public` ou `HANGAR_NEXUS` ; commits exemptés : `outils/confidentialite-commits.txt`) |
