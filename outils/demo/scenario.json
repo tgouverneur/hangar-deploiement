@@ -1689,6 +1689,54 @@
       "deja": [
         409
       ]
+    },
+    {
+      "nom": "STOCKAGE : tâche « Prepare repair plan » (30 dernières minutes, demo-raw, à la demande ; F-STOCKAGE-023, F-STOCKAGE-070, F-TRAITEMENTS-047)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "repair-plan.prepare",
+        "name": "Prepare repair plan",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {
+          "period": "recent",
+          "periodDays": "0",
+          "periodHours": "0",
+          "periodMinutes": "30",
+          "repositoryName": "demo-raw"
+        },
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "STOCKAGE : tâche « Apply repair plans » (à la demande ; F-STOCKAGE-070, F-TRAITEMENTS-047)",
+      "methode": "POST",
+      "chemin": "/api/v1/tasks",
+      "corps": {
+        "kind": "repair-plan.apply",
+        "name": "Apply repair plans",
+        "enabled": true,
+        "notifyOn": "failure",
+        "properties": {},
+        "frequency": {
+          "kind": "on-demand"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
     }
   ],
   "controle": {
