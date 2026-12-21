@@ -80,18 +80,6 @@ info "construction des images (pile $p)"
 dir_serveur="$(cd "$DEPLOIEMENT" && realpath -m "$(valeur_env HANGAR_BACKEND_DIR)")"
 HANGAR_REVISION="$(git -C "$dir_serveur" rev-parse --short=12 HEAD 2>/dev/null || echo UNKNOWN)"
 export HANGAR_REVISION
-# Empreinte de la source d'une image : dossier (et sous-dossier) git ; sans git : toujours reconstruite.
-empreinte() {
-  local d="$1" chemin="${2:-.}"
-  git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || { date +%s%N; return; }
-  {
-    git -C "$d" rev-parse "HEAD:$chemin" 2>/dev/null || echo "sans-commit"
-    [[ "$chemin" != . ]] || git -C "$d" submodule status --recursive 2>/dev/null
-    git -C "$d" diff HEAD --no-ext-diff --ignore-submodules=all -- "$chemin" 2>/dev/null
-    git -C "$d" submodule foreach --quiet --recursive 'git diff HEAD --no-ext-diff; git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum' 2>/dev/null
-    (cd "$d" && git ls-files -o --exclude-standard -z -- "$chemin" | xargs -0 -r sha256sum)
-  } | sha256sum | cut -c1-16
-}
 image_de() {
   compose config --format json 2>/dev/null | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["services"][sys.argv[1]]["image"])' "$1"
 }

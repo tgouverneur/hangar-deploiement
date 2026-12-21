@@ -17,6 +17,11 @@
 # 2 quinquies. securite-rb.py (rattrapage B, SECURITE) : certificat de confiance ajouté sur l'une, lu et dit « déjà approuvé »
 #    par l'autre, retiré par l'autre ; réglages des jetons vus par l'autre en 5 s ; jeton obtenu sur l'une accepté par l'autre,
 #    réinitialisé sur l'une et refusé par l'autre en 5 s ; royaume user-token retiré puis remis, vu par l'autre en 5 s.
+# 2 sexies. traitements-rc.py (rattrapage C, TRAITEMENTS) : tâche qui dure (déplacement de 1 000 fichiers) lancée ; arrêt
+#    demandé à l'instance qui ne l'exécute pas : « stopped », lu des deux côtés ; relancée par l'autre, finie « succeeded ».
+# 2 septies. reprise.py (rattrapage C, TRAITEMENTS, D-017), depuis l'hôte, par le répartiteur : l'instance qui exécute la tâche
+#    est tuée (docker kill) ; l'autre la marque « interrupted », la relance une fois, elle finit « succeeded » ; l'instance
+#    tuée est relancée.
 # 3. arret.py, par le répartiteur : 8 lecteurs et 3 écrivains pendant `docker stop` (arrêt propre) de backend-1 :
 #    aucune requête perdue, session gardée ; l'instance est relancée ensuite.
 # Comptes : ceux de la démonstration ([demo]) ; mot de passe administrateur : HANGAR_ADMIN_PASSWORD (.env).
@@ -32,6 +37,12 @@ docker run --rm --network "${p}_interne" -v "$ici:/x:ro" -v "$ici/../../F-FORMAT
   || echec "X-002 : rattrapage A (FORMATS) en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/securite-rb.py "$mdp" \
   || echec "X-002 : rattrapage B (SECURITE) en défaut"
+docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/traitements-rc.py "$mdp" \
+  || echec "X-002 : rattrapage C (TRAITEMENTS) en défaut"
+python3 -I "$ici/reprise.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : reprise après arrêt brutal en défaut"
+for b in backend-1 backend-2; do
+  attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"
+done
 python3 -I "$ici/arret.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "${p}-backend-1-1" || echec "X-002 : arrêt propre en défaut"
 attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://backend-1:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "backend-1 ne revient pas"
 ok "X-002 : grappe et arrêt propre"

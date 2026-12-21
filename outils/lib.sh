@@ -98,6 +98,22 @@ for m, dependances in lignes:
 PY
 }
 
+# Empreinte de la source d'une image ([installer], D-025) : arbre du commit (HEAD, ou HEAD:<sous-dossier>), sous-modules,
+# modifications non commitées et fichiers nouveaux ; sans git : toujours différente. « HEAD:. » n'existe pas pour git (le
+# commit était remplacé par « sans-commit » : un commit nouveau ne reconstruisait pas l'image ; tests/installer-empreinte.sh).
+empreinte() {
+  local d="$1" chemin="${2:-.}" arbre="HEAD^{tree}"
+  git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || { date +%s%N; return; }
+  [[ "$chemin" == . ]] || arbre="HEAD:$chemin"
+  {
+    git -C "$d" rev-parse --verify --quiet "$arbre" || echo "sans-commit"
+    [[ "$chemin" != . ]] || git -C "$d" submodule status --recursive 2>/dev/null
+    git -C "$d" diff HEAD --no-ext-diff --ignore-submodules=all -- "$chemin" 2>/dev/null
+    git -C "$d" submodule foreach --quiet --recursive 'git diff HEAD --no-ext-diff; git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum' 2>/dev/null
+    (cd "$d" && git ls-files -o --exclude-standard -z -- "$chemin" | xargs -0 -r sha256sum)
+  } | sha256sum | cut -c1-16
+}
+
 # Met à jour une copie d'un dépôt applicatif ([installer]) : avance rapide de main, puis ses sous-modules (le serveur
 # embarque les contrats en sous-module, que git pull ne suit pas : défaut de la vague 1). Un sous-module en retard ou en
 # avance n'est pas une « modification locale » : il est remis sur le commit que le dépôt désigne (sinon la copie, une
