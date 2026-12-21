@@ -9,7 +9,7 @@ test('Recherche Maven', async ({ page }) => {
   const a = unique('preuve-art');
   await envoiMaven(ctx, nom, 'com.example', a, '1.0');
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Maven', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Maven', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/maven2$/);
   await page.getByLabel('Artifact ID').fill(a);
   await page.keyboard.press('Enter');

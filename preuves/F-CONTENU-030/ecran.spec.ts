@@ -12,7 +12,7 @@ test('Recherche Helm', async ({ page }) => {
   const chart = unique('preuve-chart');
   await envoyerHelm(ctx, nom, chart, '0.1.0');
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Helm', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Helm', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/helm$/);
   await page.getByLabel('Name', { exact: true }).fill(chart);
   await page.keyboard.press('Enter');

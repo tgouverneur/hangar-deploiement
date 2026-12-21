@@ -13,7 +13,7 @@ test('Recherche npm', async ({ page }) => {
   await publierNpm(ctx, nom, { name: unique('preuve-paquet'), version: '1.0.0', description: 'Preuve', keywords: [mot],
     license: 'Apache-2.0', author: 'Preuve <preuve@example.org>' });
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'npm', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'npm', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/npm$/);
   await page.getByLabel('Keywords', { exact: true }).fill(mot);
   await page.keyboard.press('Enter');

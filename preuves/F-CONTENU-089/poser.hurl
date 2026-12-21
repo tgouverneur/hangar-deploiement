@@ -1,6 +1,8 @@
 # F-CONTENU-089 : API, poser une étiquette sur les composants choisis par les critères de la recherche, puis la retirer
-# (Q-CONTENU-002) : matched et changed ; reposer ne change rien ; sans critère → 400 contenu.tag.criteria-required (C102,
-# choix prudent de Q-CONTENU-009, ouverte) ; étiquette inconnue → 404 ; la recherche par étiquette trouve le composant.
+# (Q-CONTENU-002) : matched et changed ; reposer ne change rien ; pose sans critère → 400 contenu.tag.criteria-required
+# (C102) ; retrait sans critère, ou avec des critères vides → 400 et le composant porte encore l'étiquette ; le format seul
+# suffit (C109, Q-CONTENU-009 répondue le 2026-12-21) ; étiquette inconnue → 404 ; la recherche par étiquette trouve le
+# composant.
 POST {{base}}/api/v1/session
 {"username": "{{utilisateur}}", "password": "{{mot_de_passe}}"}
 HTTP 200
@@ -70,12 +72,24 @@ X-XSRF-TOKEN: {{xsrf}}
 HTTP 400
 [Asserts]
 jsonpath "$.code" == "contenu.tag.criteria-required"
+jsonpath "$.detail" == "Give at least one search criterion."
 
-DELETE {{base}}/api/v1/tags/{{t}}/components?repository={{n}}
+DELETE {{base}}/api/v1/tags/{{t}}/components?repository=&format=
+X-XSRF-TOKEN: {{xsrf}}
+HTTP 400
+[Asserts]
+jsonpath "$.code" == "contenu.tag.criteria-required"
+
+GET {{base}}/api/v1/search/components?tag={{t}}
+HTTP 200
+[Asserts]
+jsonpath "$.items" count == 1
+
+DELETE {{base}}/api/v1/tags/{{t}}/components?format=maven2
 X-XSRF-TOKEN: {{xsrf}}
 HTTP 200
 [Asserts]
-jsonpath "$.matched" == 1
+jsonpath "$.matched" >= 1
 jsonpath "$.changed" == 1
 
 GET {{base}}/api/v1/search/components?tag={{t}}
