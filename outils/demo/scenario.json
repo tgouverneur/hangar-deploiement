@@ -238,6 +238,28 @@
       ]
     },
     {
+      "nom": "SECURITE : rôle de correspondance du groupe LDAP ldap-developers (F-SECURITE-011, 015)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "ldap-developers",
+        "name": "Developers (LDAP)",
+        "description": "Members of the ldap-developers group",
+        "source": "ldap",
+        "privileges": [
+          "demo-deploy",
+          "hangar-search-read"
+        ],
+        "roles": []
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
       "nom": "SECURITE : annuaire OpenLDAP de la pile (F-SECURITE-033, modèle POSIX à groupes statiques)",
       "methode": "POST",
       "chemin": "/api/v1/security/ldap/servers",
