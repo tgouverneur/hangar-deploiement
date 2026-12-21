@@ -1,3 +1,4 @@
+// preuve: seule (réglage global « Outbound HTTP » : F-DEPOTS-098 et F-DEPOTS-144 le changent et le remettent ; en parallèle, l'une relisait l'état de l'autre et le laissait en place)
 // F-DEPOTS-098, F-DEPOTS-099, F-DEPOTS-100 : preuve d'écran (Playwright), contre la pile. HTTP sortant : délai, reprises,
 // suffixe d'agent, mandataire HTTP et hôtes exclus enregistrés, relus par l'API, puis remis comme avant.
 import { api, connecter, expect, test } from '../aide-ecrans';

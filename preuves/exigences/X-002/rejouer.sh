@@ -35,6 +35,10 @@
 # 2 septies. reprise.py (rattrapage C, TRAITEMENTS, D-017), depuis l'hôte, par le répartiteur : l'instance qui exécute la tâche
 #    est tuée (docker kill) ; l'autre la marque « interrupted », la relance une fois, elle finit « succeeded » ; l'instance
 #    tuée est relancée.
+# 2 duodecies. stockage-re.py (rattrapage E, STOCKAGE, D-028, cas S41, S56), depuis l'hôte : grappe gelée 60 s : seules les
+#    tables de la liste fermée de RG-STOCKAGE-112 sont écrites (pg_stat_user_tables), signal de vie des deux instances,
+#    verrous et mesures écrits ; création refusée par les deux ; backend-2 arrêté proprement, vu arrêté, relancé pendant le
+#    gel, il rejoint la grappe ; gel levé, création réussie.
 # 3. arret.py, par le répartiteur : 8 lecteurs et 3 écrivains pendant `docker stop` (arrêt propre) de backend-1 :
 #    aucune requête perdue, session gardée ; l'instance est relancée ensuite.
 # Comptes : ceux de la démonstration ([demo]) ; mot de passe administrateur : HANGAR_ADMIN_PASSWORD (.env).
@@ -60,6 +64,10 @@ docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u
   || echec "X-002 : rattrapage E (DEPOTS) en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/admin-re.py "$mdp" \
   || echec "X-002 : rattrapage E (ADMIN) en défaut"
+python3 -I "$ici/stockage-re.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : gel de la grappe (STOCKAGE) en défaut"
+for b in backend-1 backend-2; do
+  attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"
+done
 python3 -I "$ici/reprise.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : reprise après arrêt brutal en défaut"
 for b in backend-1 backend-2; do
   attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"

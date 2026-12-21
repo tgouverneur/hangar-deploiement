@@ -27,7 +27,8 @@
 # le vider ; HANGAR_WEBHOOKS pour les preuves d'écran ; Hangar y envoie à http://recepteur-webhooks:8080/<chemin>),
 # docker_debut (premier port docker publié par la pile ; HANGAR_PORT_DOCKER_DEBUT pour les preuves
 # d'écran), docker_prefixe (même début / 100 : http://127.0.0.1:{{docker_prefixe}}<deux derniers chiffres du port interne>),
-# utilisateur, mot_de_passe, s3_cle et s3_secret (MinIO de la pile ; secrets, masqués).
+# utilisateur, mot_de_passe, s3_cle et s3_secret (MinIO de la pile ; secrets, masqués), minio (API S3 du MinIO de la pile,
+# depuis l'hôte : une preuve y retire un fichier stocké, [Options] aws-sigv4 et user {{s3_cle}}:{{s3_secret}}).
 # Refusé : une fonction livrée sans preuve ; une preuve sans réponse attendue (« HTTP <code> ») ou sans [Asserts] ;
 # une preuve d'écran sans expect( ; une preuve dont une assertion échoue. Identifiants : HANGAR_DEMO_UTILISATEUR / HANGAR_DEMO_MOT_DE_PASSE (.env),
 # passés en secret (masqués dans les journaux).
@@ -172,7 +173,7 @@ if ((${#hurls[@]})); then
   docker run --rm --network host -u "$(id -u):$(id -g)" -v "$PREUVES:/p:ro" -v "$RAPPORTS:/r" "$IMG_HURL" --test \
     --jobs "$JOBS" --report-json /r/hurl \
     --variable "base=$BASE" --variable "mailpit=http://127.0.0.1:$(valeur_env HANGAR_PORT_MAILPIT 8025)" \
-    --variable "webhooks=$webhooks" \
+    --variable "webhooks=$webhooks" --variable "minio=http://127.0.0.1:$(valeur_env HANGAR_PORT_MINIO 9000)" \
     --variable "utilisateur=$(valeur_env HANGAR_DEMO_UTILISATEUR)" --variable "docker_debut=$debut_docker" \
     --variable "docker_prefixe=$docker_prefixe" \
     --secret "mot_de_passe=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
