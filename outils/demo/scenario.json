@@ -1177,7 +1177,7 @@
       ]
     },
     {
-      "nom": "DEPOTS : webhook global « repository » vers le récepteur de la pile (F-DEPOTS-126, D-027) : journal GET /_appels?chemin=/demo/repository",
+      "nom": "DEPOTS : webhook global « repository » vers le récepteur de la pile (F-DEPOTS-126, D-027) : journal GET /_appels?chemin=/demo/repository ; envoyé par le client sortant commun depuis le rattrapage F (réglage « Outbound HTTP », User-Agent Hangar/…, RG-DEPOTS-098)",
       "methode": "POST",
       "chemin": "/api/v1/capabilities",
       "corps": {
