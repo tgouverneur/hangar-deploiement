@@ -19,6 +19,9 @@
 #    réinitialisé sur l'une et refusé par l'autre en 5 s ; royaume user-token retiré puis remis, vu par l'autre en 5 s.
 # 2 sexies. traitements-rc.py (rattrapage C, TRAITEMENTS) : tâche qui dure (déplacement de 1 000 fichiers) lancée ; arrêt
 #    demandé à l'instance qui ne l'exécute pas : « stopped », lu des deux côtés ; relancée par l'autre, finie « succeeded ».
+# 2 octies. coquille-re.py (rattrapage E, COQUILLE) : accès anonyme coupé sur l'une, l'autre refuse About au visiteur (401,
+#    sans en-tête Server) en 5 s ; Server annoncé au connecté par les deux ; rétabli sur l'autre, vu par la première en 5 s
+#    (Q-COQUILLE-008, C62) ; titre des réglages de l'interface vu par l'autre en 5 s (C21).
 # 2 septies. reprise.py (rattrapage C, TRAITEMENTS, D-017), depuis l'hôte, par le répartiteur : l'instance qui exécute la tâche
 #    est tuée (docker kill) ; l'autre la marque « interrupted », la relance une fois, elle finit « succeeded » ; l'instance
 #    tuée est relancée.
@@ -39,6 +42,8 @@ docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u
   || echec "X-002 : rattrapage B (SECURITE) en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/traitements-rc.py "$mdp" \
   || echec "X-002 : rattrapage C (TRAITEMENTS) en défaut"
+docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/coquille-re.py "$mdp" \
+  || echec "X-002 : rattrapage E (COQUILLE) en défaut"
 python3 -I "$ici/reprise.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : reprise après arrêt brutal en défaut"
 for b in backend-1 backend-2; do
   attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"
