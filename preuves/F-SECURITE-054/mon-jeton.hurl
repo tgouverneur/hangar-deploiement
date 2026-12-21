@@ -21,7 +21,7 @@ jsonpath "$.enabled" == true
 
 PUT {{base}}/api/v1/security/realms
 X-XSRF-TOKEN: {{xsrf}}
-{ "active": ["local-authenticating", "user-token"] }
+{ "active": ["local-authenticating", "ldap", "user-token", "default-role"] }
 HTTP 200
 [Asserts]
 jsonpath "$.active" includes "user-token"

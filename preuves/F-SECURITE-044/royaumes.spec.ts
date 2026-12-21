@@ -42,7 +42,7 @@ test('Royaumes : ordre, refus, jeton refusé quand son royaume est retiré', asy
   expect((await jeton.get('/api/v1/security/account')).status()).toBe(401);
   expect((await jeton.get('/api/v1/security/account')).status()).toBe(401);
 
-  r = await ctx.put('/api/v1/security/realms', { headers: ctx.xsrf, data: { active: ['local-authenticating', 'user-token'] } });
+  r = await ctx.put('/api/v1/security/realms', { headers: ctx.xsrf, data: { active: ['local-authenticating', 'ldap', 'user-token', 'default-role'] } });
   expect(r.status()).toBe(200);
   await attendre();
   expect((await jeton.get('/api/v1/security/account')).status()).toBe(200);

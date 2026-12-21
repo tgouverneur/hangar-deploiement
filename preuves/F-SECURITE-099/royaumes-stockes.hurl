@@ -24,12 +24,12 @@ HTTP 200
 [Asserts]
 jsonpath "$.active" count == 1
 
-# Remis à l'état de la démonstration (local, puis user-token) : les preuves des jetons utilisateur en dépendent.
+# Remis à l'état de la démonstration (local, LDAP, user-token, rôle par défaut) : les preuves des jetons et de LDAP en dépendent.
 PUT {{base}}/api/v1/security/realms
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "active": ["local-authenticating", "user-token"]
+  "active": ["local-authenticating", "ldap", "user-token", "default-role"]
 }
 HTTP 200
 [Asserts]
-jsonpath "$.active" count == 2
+jsonpath "$.active" count == 4

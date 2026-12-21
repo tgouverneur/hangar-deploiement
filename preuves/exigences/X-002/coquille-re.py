@@ -79,6 +79,8 @@ try:
     # Accès anonyme coupé sur l'instance 1, vu par l'instance 2.
     verif("accès anonyme coupé (instance 1)", a.req(1, 'PUT', '/security/anonymous', dict(reglage, enabled=False))[0], 200)
     attendre("instance 2 : About refusé au visiteur", 401, lambda: visiteur(2)[0])
+    # L'instance qui écrit relit elle aussi la configuration partagée (chaque seconde) : 5 s au plus pour elle aussi (D-009).
+    attendre("instance 1 : About refusé au visiteur", 401, lambda: visiteur(1)[0])
     for i in (1, 2):
         c, js, srv = visiteur(i)
         verif(f"instance {i} : visiteur sans identifiants → 401 auth.required", (c, js.get('code')), (401, 'auth.required'))
