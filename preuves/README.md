@@ -34,3 +34,9 @@ twine, ChartMuseum et mvn par curl : contenu vu par l'arbre, la recherche, l'API
 
 Rejeu limité à l'impact (D-024) : `outils/rejouer-preuves.sh --module CONTENU --echantillon` rejoue les fonctions livrées de
 CONTENU et une fonction livrée de chaque autre module ; sans `--module`, toutes (rejeu complet, dû une fois avant la recette).
+
+Rattrapage E, COQUILLE (vérification) : preuves des pièces communes jouées sur de vrais écrans (aides `aide-coquille.ts` :
+réglages de l'interface changés dans le seul navigateur par l'état reçu, pour l'inactivité d'une minute ou le débogage ;
+`aide-coquille-menu.ts`) ; accès invité coupé (About et adresse inconnue → « Sign in », Q-COQUILLE-007, -008) ; usage du client
+docker compté (F-COQUILLE-052/docker.spec.ts, seule) ; sans droit → 401 / 403 (`sans-droit.hurl`). Exigences :
+`exigences/X-002/coquille-re.py` (en-tête Server et accès invité vus par l'autre instance en 5 s, titre des réglages).
