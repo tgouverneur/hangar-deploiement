@@ -42,6 +42,9 @@ test('Webhook global : événements d’audit envoyés au récepteur', async () 
       expect(entete(a, 'Content-Type')).toContain('application/json');
       expect(entete(a, 'X-Hangar-Webhook-Signature')).toBe(createHmac('sha1', secret).update(Buffer.from(a.corps, 'utf8')).digest('hex'));
       expect(a.json).not.toBeNull();
+      // RG-ADMIN-028 : nodeId de l'enregistrement d'audit (identifiant de l'instance, comme audit.log), pas son nom
+      // (vérification ADMIN, rattrapage E : backend-1 ou backend-2 était envoyé).
+      expect((a.json as { nodeId?: string }).nodeId).toMatch(/^[0-9A-F]{40}$/);
     }
     expect(appels.map((a) => a.corps).join('\n')).toContain(`com.example.${chemin}`);
   } finally {

@@ -28,6 +28,10 @@
 # 2 decies. depots-re.py (rattrapage E, DEPOTS) : webhook global « repository » créé sur l'une, suivi par l'autre en 5 s ;
 #    dépôt créé, modifié, supprimé tour à tour sur les deux : un seul CREATED, UPDATED, DELETED (RG-DEPOTS-120), avec le
 #    nœud qui a fait le changement ; webhook coupé sur l'autre, plus aucun appel.
+# 2 undecies. admin-re.py (rattrapage E, ADMIN) : webhook global « audit » créé sur l'une, suivi par l'autre en 5 s ; niveau de
+#    journal posé sur l'une, retiré sur l'autre : un seul appel chacun, avec le nœud qui l'a fait (RG-ADMIN-028) ; coupé, plus
+#    aucun appel ; sans droit : 403 sur les deux instances (webhook, capacités, niveaux, audit, support ZIP, nœuds), sans
+#    identifiants : 401.
 # 2 septies. reprise.py (rattrapage C, TRAITEMENTS, D-017), depuis l'hôte, par le répartiteur : l'instance qui exécute la tâche
 #    est tuée (docker kill) ; l'autre la marque « interrupted », la relance une fois, elle finit « succeeded » ; l'instance
 #    tuée est relancée.
@@ -54,6 +58,8 @@ docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u
   || echec "X-002 : rattrapage E (CONTENU) en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/depots-re.py "$mdp" \
   || echec "X-002 : rattrapage E (DEPOTS) en défaut"
+docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/admin-re.py "$mdp" \
+  || echec "X-002 : rattrapage E (ADMIN) en défaut"
 python3 -I "$ici/reprise.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : reprise après arrêt brutal en défaut"
 for b in backend-1 backend-2; do
   attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"
