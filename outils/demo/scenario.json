@@ -1029,6 +1029,27 @@
       ]
     },
     {
+      "nom": "DEPOTS : webhook global « repository » vers le récepteur de la pile (F-DEPOTS-126, D-027) : journal GET /_appels?chemin=/demo/repository",
+      "methode": "POST",
+      "chemin": "/api/v1/capabilities",
+      "corps": {
+        "typeId": "webhook.global",
+        "notes": "Demo: repository events",
+        "properties": {
+          "names": [
+            "repository"
+          ],
+          "url": "http://recepteur-webhooks:8080/demo/repository"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
       "nom": "CONTENU (prérequis) : dépôt demo-maven (maven2 hosted, releases)",
       "methode": "POST",
       "chemin": "/api/v1/repositories",
