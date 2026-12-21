@@ -428,6 +428,14 @@
       ]
     },
     {
+      "nom": "TRAITEMENTS : erreur de l'API avec son identifiant de suivi (tâche inconnue, F-TRAITEMENTS-041)",
+      "methode": "GET",
+      "chemin": "/api/v1/tasks/00000000-0000-4000-8000-000000000000",
+      "attendu": [
+        404
+      ]
+    },
+    {
       "nom": "ADMIN : serveur de courriel (Mailpit de la pile)",
       "methode": "PUT",
       "chemin": "/api/v1/email",
