@@ -43,3 +43,9 @@ cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SOCLE-046/controles-saisie.hu
 /r/preuves/F-FORMATS-047/apt.hurl:private-key:16
 /r/preuves/F-FORMATS-049/apt.hurl:private-key:16
 /r/preuves/F-FORMATS-061/apt.hurl:private-key:16
+# Faux positifs de Gitleaks (generic-api-key), relus à la vérification SECURITE du rattrapage B (2026-12-21) : mot de passe
+# d'essai inventé d'un compte que exigences/X-002/securite-rb.py crée puis supprime sur la pile d'essai ; publié par le commit
+# cc3f90aaa8 (historique non réécrit, BRIEF règle 16), remplacé depuis par une valeur tirée à chaque passage.
+cc3f90aaa84960d63967f9dba5099bf3a420dad5:preuves/exigences/X-002/securite-rb.py:generic-api-key:84
+cc3f90aaa84960d63967f9dba5099bf3a420dad5:preuves/exigences/X-002/securite-rb.py:generic-api-key:87
+cc3f90aaa84960d63967f9dba5099bf3a420dad5:preuves/exigences/X-002/securite-rb.py:generic-api-key:96

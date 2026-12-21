@@ -77,14 +77,15 @@ try:
 
     # Jeton d'un utilisateur.
     u = f'x002-j-{uuid.uuid4().hex[:8]}'
+    MDPU = uuid.uuid4().hex  # mot de passe d'essai tiré à chaque passage
     role = f'x002-rj-{uuid.uuid4().hex[:8]}'
     verif('rôle « mon jeton »', api(1, 'POST', '/security/roles', {'id': role, 'name': role, 'description': 'X-002', 'source': 'local',
           'privileges': ['hangar-usertoken-current-read'], 'roles': []})[0], 201)
     verif('utilisateur créé', api(1, 'POST', '/security/local-users', {'userId': u, 'firstName': 'Essai', 'lastName': 'Grappe',
-          'email': 'grappe@example.org', 'status': 'active', 'password': 'x002-jeton-grappe', 'roles': [role]})[0], 201)
-    lui = basic(u, 'x002-jeton-grappe')
+          'email': 'grappe@example.org', 'status': 'active', 'password': MDPU, 'roles': [role]})[0], 201)
+    lui = basic(u, MDPU)
     time.sleep(5.5)
-    c, t = api(1, 'POST', '/ui/password-confirmations', {'username': u, 'password': 'x002-jeton-grappe'}, lui)
+    c, t = api(1, 'POST', '/ui/password-confirmations', {'username': u, 'password': MDPU}, lui)
     verif('ticket de confirmation (instance 1)', c, 201)
     c, j = api(1, 'POST', '/security/account/token/reveal', {'ticket': t.get('ticket', '')}, lui)
     verif('jeton créé (instance 1)', c, 201)
@@ -93,7 +94,7 @@ try:
     verif('jeton réinitialisé (instance 2)', api(2, 'DELETE', f'/security/users/local/{u}/token')[0], 204)
     attendre("jeton refusé par l'instance 1", 401, lambda: api(1, 'GET', '/security/account', auth=jeton)[0])
 
-    c, t = api(2, 'POST', '/ui/password-confirmations', {'username': u, 'password': 'x002-jeton-grappe'}, lui)
+    c, t = api(2, 'POST', '/ui/password-confirmations', {'username': u, 'password': MDPU}, lui)
     c, j = api(2, 'POST', '/security/account/token/reveal', {'ticket': t.get('ticket', '')}, lui)
     verif('nouveau jeton (instance 2)', c, 201)
     jeton = basic(j.get('nameCode', ''), j.get('passCode', ''))
