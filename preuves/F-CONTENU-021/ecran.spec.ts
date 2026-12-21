@@ -9,7 +9,7 @@ test('Recherche par critères', async ({ page }) => {
   const a = unique('preuve-crit-art');
   await envoiMaven(ctx, nom, 'com.example', a, '1.0');
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Advanced', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Advanced', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/advanced/);
   await page.getByRole('combobox').filter({ hasText: 'Choose a criterion' }).selectOption({ label: 'Maven: Artifact ID' });
   await page.getByRole('textbox', { name: 'Artifact ID' }).fill(a);

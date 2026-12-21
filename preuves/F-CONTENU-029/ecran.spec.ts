@@ -12,7 +12,7 @@ test('Recherche PyPI', async ({ page }) => {
   const resume = unique('preuve-resume');
   await envoyerPypi(ctx, nom, unique('preuve-pkg'), '1.0', resume);
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'PyPI', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'PyPI', exact: true }).click();
   await expect(page).toHaveURL(/\/search\/pypi$/);
   await page.getByLabel('Summary', { exact: true }).fill(resume);
   await page.keyboard.press('Enter');
