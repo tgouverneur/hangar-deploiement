@@ -19,5 +19,5 @@ X-XSRF-TOKEN: {{xsrf}}
 {"name": "preuve-{{newUuid}}", "format": "maven2", "kind": "proxy", "online": true, "storage": {"name": "default", "checkContentType": false}, "maven": {"versionPolicy": "RELEASE", "layoutPolicy": "PERMISSIVE", "contentDisposition": "INLINE"}, "proxy": {"remoteUrl": "pas une adresse", "componentMaxAgeMinutes": -1, "metadataMaxAgeMinutes": 1440}, "negativeCache": {"enabled": true, "ttlMinutes": 10}, "httpClient": {"blocked": false, "autoBlock": true}}
 HTTP 400
 [Asserts]
-jsonpath "$.errors[0].code" == "depots.repository.remote-url.invalid"
-jsonpath "$.errors[0].message" == "This remote address is not valid."
+jsonpath "$.errors[0].code" == "value.url.invalid"
+jsonpath "$.errors[0].message" == "Enter a web address such as https://repo.example.org"
