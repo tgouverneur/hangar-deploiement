@@ -14,7 +14,7 @@ test('Recherche par étiquette, étiquettes du composant', async ({ page }) => {
   expect((await ctx.post('/api/v1/tags', { headers: ctx.xsrf, data: { name: etiquette } })).status()).toBe(201);
   expect((await ctx.post(`/api/v1/tags/${etiquette}/components?repository=${nom}`, { headers: ctx.xsrf })).status()).toBe(200);
   await connecter(page, undefined, undefined, '/search');
-  await page.getByRole('link', { name: 'Advanced', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Kinds of search' }).getByRole('link', { name: 'Advanced', exact: true }).click();
   await page.getByRole('combobox').filter({ hasText: 'Choose a criterion' }).selectOption({ label: 'Tag' });
   await page.getByRole('textbox', { name: 'Tag' }).fill(etiquette);
   await page.keyboard.press('Enter');
