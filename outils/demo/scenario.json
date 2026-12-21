@@ -1548,6 +1548,14 @@
       ]
     },
     {
+      "nom": "CONTENU : retrait de l'étiquette sans critère refusé, l'étiquette reste (C109, Q-CONTENU-009)",
+      "methode": "DELETE",
+      "chemin": "/api/v1/tags/build-demo-142/components",
+      "attendu": [
+        400
+      ]
+    },
+    {
       "nom": "CONTENU : recherche par étiquette",
       "methode": "GET",
       "chemin": "/api/v1/search/components?tag=build-demo-142",
