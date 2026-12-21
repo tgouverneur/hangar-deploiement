@@ -16,3 +16,12 @@ Accept: text/html
 HTTP 404
 [Asserts]
 body not contains "Index of"
+
+# RG-SOCLE-131 : une adresse mal encodée est refusée par le répartiteur lui-même, avant l'application : seul le libellé
+# du statut, sans « nginx » ni version, et sans cache.
+GET {{base}}/api/v1/%zz
+HTTP 400
+[Asserts]
+header "Cache-Control" == "must-revalidate,no-cache,no-store"
+xpath "string(//title)" == "400 Bad Request"
+body not contains "nginx"
