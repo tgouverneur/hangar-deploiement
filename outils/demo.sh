@@ -63,6 +63,8 @@ annuaire_demo() {
 
 HANGAR_DEMO_U="$(valeur_env HANGAR_DEMO_UTILISATEUR)" HANGAR_DEMO_M="$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
 HANGAR_DEMO_LDAP_LECTURE_MDP="$(valeur_env HANGAR_LDAP_LECTURE_MOT_DE_PASSE)" \
+HANGAR_KEYCLOAK_CLIENT_SECRET="$(valeur_env HANGAR_KEYCLOAK_CLIENT_SECRET essai-local-keycloak-client)" \
+HANGAR_KEYCLOAK_PORT="$(valeur_env HANGAR_PORT_KEYCLOAK 8180)" \
 python3 - "$SCENARIO" "$BASE" "$ETAT/$p.json" "$volume_cree" "$FORCER" "$VERIF" <<'PY'
 import base64, hashlib, json, os, re, sys, urllib.request, urllib.error
 scenario, base, tampon, volume, forcer, verif = sys.argv[1], sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5] == "1", sys.argv[6] == "1"
@@ -73,7 +75,7 @@ sc = json.loads(brut)
 # 1. Plage fictive
 DOMAINES = re.compile(r"(^|\.)example\.(org|com|net)$")
 # Services internes de la pile (réseau « interne », aucune sortie) : seul le récepteur de webhooks (D-027) est une cible.
-SERVICES_PILE = ("recepteur-webhooks",)
+SERVICES_PILE = ("recepteur-webhooks", "keycloak")
 fautes = []
 def parcourir(v, ou):
     if isinstance(v, dict):
@@ -130,7 +132,25 @@ def multipart(champs):
 
 # Variables du scénario remplacées à l'envoi (jamais écrites dans le scénario) : ${HANGAR_DEMO_LDAP_LECTURE_MDP}, mot de passe
 # du compte de lecture de l'annuaire. Les autres ${…} (par exemple ${username} d'un modèle LDAP) restent tels quels.
-VARIABLES = {"${HANGAR_DEMO_LDAP_LECTURE_MDP}": os.environ.get("HANGAR_DEMO_LDAP_LECTURE_MDP", "")}
+# Connexion unique (SECURITE, F-SECURITE-056, 058, D-029) : secret du client OIDC « hangar » (.env), adresse de Keycloak
+# vue du navigateur (localhost, port publié) et des serveurs (keycloak:8080, réseau de la pile), métadonnées SAML du
+# royaume « hangar » lues à Keycloak (vides s'il ne répond pas : l'étape SAML échoue alors, nommée).
+def descripteur_saml():
+    try:
+        u = f"http://127.0.0.1:{os.environ.get('HANGAR_KEYCLOAK_PORT', '8180')}/realms/hangar/protocol/saml/descriptor"
+        with urllib.request.urlopen(urllib.request.Request(u), timeout=15) as r: return r.read().decode()
+    except Exception as x:
+        dire(f"Keycloak : métadonnées SAML illisibles ({type(x).__name__})"); return ""
+VARIABLES = {"${HANGAR_DEMO_LDAP_LECTURE_MDP}": os.environ.get("HANGAR_DEMO_LDAP_LECTURE_MDP", ""),
+             "${HANGAR_KEYCLOAK_CLIENT_SECRET}": os.environ.get("HANGAR_KEYCLOAK_CLIENT_SECRET", ""),
+             "${HANGAR_KEYCLOAK_NAVIGATEUR}": f"http://localhost:{os.environ.get('HANGAR_KEYCLOAK_PORT', '8180')}",
+             "${HANGAR_KEYCLOAK_PILE}": "http://keycloak:8080"}
+def remplacer_tard(v):
+    # Lues seulement si une étape en a besoin.
+    if isinstance(v, str) and "${HANGAR_KEYCLOAK_SAML_METADONNEES}" in v:
+        if "${HANGAR_KEYCLOAK_SAML_METADONNEES}" not in VARIABLES: VARIABLES["${HANGAR_KEYCLOAK_SAML_METADONNEES}"] = descripteur_saml()
+    if isinstance(v, dict):
+        for x in v.values(): remplacer_tard(x)
 def remplacer(v):
     if isinstance(v, dict): return {k: remplacer(x) for k, x in v.items()}
     if isinstance(v, list): return [remplacer(x) for x in v]
@@ -144,6 +164,7 @@ def appel(e):
     entetes = {"Authorization": auth, "Content-Type": "application/json", "Accept": "application/json"}
     corps = None
     if "corps" in e:
+        remplacer_tard(e["corps"])
         corps = json.dumps(remplacer(e["corps"])).encode()
     elif "corpsTexte" in e:
         corps = e["corpsTexte"].encode()
