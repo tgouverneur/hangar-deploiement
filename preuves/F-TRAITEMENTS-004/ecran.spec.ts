@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-004 : preuve d'écran (Playwright), contre la pile. Tâches : liste (001), choix du type (003), création (004),
 // résumé (002), « Start now » (009), réglages enregistrés (005), suppression (008).
 import { api, connecter, expect, test, unique } from '../aide-ecrans';

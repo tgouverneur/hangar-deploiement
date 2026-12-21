@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-096 : audit des jetons utilisateur (RG-SECURITE-137) : réglages changés (configChanged), jeton créé (created),
 // jeton d'un utilisateur supprimé (deleted), tous les jetons supprimés (purged), au journal d'audit d'ADMIN (domaine userToken).
 // Réglages remis à ceux de la démonstration (actifs, 90 jours).

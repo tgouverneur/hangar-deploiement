@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-053 : journaux par exécution de tâche (log/tasks/) : même scénario que F-TRAITEMENTS-050.
 // qui nomme la tâche et sa fin ; F-TRAITEMENTS-053 : édition de ces journaux.
 import { api, expect, test, unique } from '../aide-ecrans';

@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-049 : audit des tâches : planification (« scheduled »), départ, fin et suppression d'une tâche inscrits au journal d'audit.
 import { api, expect, test, unique } from '../aide-ecrans';
 

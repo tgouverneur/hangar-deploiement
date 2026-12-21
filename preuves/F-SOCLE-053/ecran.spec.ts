@@ -10,7 +10,7 @@ test('Liste de choix des dépôts dans le formulaire de tâche', async ({ page }
   await connecter(page);
   await page.goto('/operations/tasks/new');
   await page.getByRole('link', { name: /Rebuild search index/ }).click();
-  const depot = page.getByRole('combobox', { name: 'Repository', exact: true });
+  const depot = page.getByRole('combobox', { name: 'Target repository', exact: true });
   const options = depot.locator('option');
   await expect(options.filter({ hasText: 'Every repository' })).toHaveCount(1);
   for (const c of choix.slice(0, 3)) await expect(options.filter({ hasText: c.name })).not.toHaveCount(0);

@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-ADMIN-153 : contrôle de santé « Initial administrator password » (RG-ADMIN-054) : en attention tant que « admin » garde
 // le mot de passe initial (celui de la pile d'essai), sain une fois changé, de nouveau en attention quand il revient. Le mot de
 // passe initial est toujours remis à la fin.

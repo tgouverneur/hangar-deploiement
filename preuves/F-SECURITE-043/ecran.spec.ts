@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-043 : preuve d'écran (Playwright), contre la pile. Realms : royaumes disponibles et utilisés ; enregistrer garde le royaume local.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 

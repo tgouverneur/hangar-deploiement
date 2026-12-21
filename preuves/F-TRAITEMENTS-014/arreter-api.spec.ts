@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-014 : API, arrêter une tâche (POST /api/v1/tasks/{id}/stop ; RG-TRAITEMENTS-032, RG-TRAITEMENTS-034,
 // RG-TRAITEMENTS-040 ; cas T27, T28). Tâche en attente : 409 traitements.task.not-running « Task {id} has no run in
 // progress. » ; sans jeton anti-CSRF : 403 ; tâche en cours (déplacement de 1 000 fichiers) : 200 « stopping », puis

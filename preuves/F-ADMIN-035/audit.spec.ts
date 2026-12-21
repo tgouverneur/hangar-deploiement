@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : gel de la grappe en lecture seule)
 // F-ADMIN-035 : audit du gel en lecture seule (RG-ADMIN-029) : la demande de gel et sa levée sont inscrites (domaine
 // « freeze ») dans le journal d'audit. Le gel est toujours levé à la fin.
 import { api, expect, test, unique } from '../aide-ecrans';

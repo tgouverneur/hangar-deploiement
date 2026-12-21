@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-053 : preuve d'écran (Playwright), contre la pile. User tokens : « Reset every user token » exige le texte exact
 // (« Reset all tokens ») ; texte faux : refus sous le champ, rien supprimé ; texte exact : « All user tokens reset » et le jeton
 // existant de l'administrateur disparaît.

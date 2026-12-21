@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-ADMIN-112 : relancer une phase (bounce, RG-SOCLE-036) : PUT /lifecycle/bounce TASKS redescend puis remonte la phase sur
 // l'instance qui répond, qui finit en TASKS et l'écrit dans son journal (« Entering phase TASKS » après la demande) ; phase
 // inconnue refusée en 400. KERNEL n'est pas essayé (il arrête l'instance).

@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : gel de la grappe en lecture seule)
 // F-ADMIN-099 : lever le mode lecture seule depuis Nodes : même parcours que F-ADMIN-095.
 // désactivé (F-ADMIN-098, F-ADMIN-099), lu par l'API.
 import { api, connecter, expect, test } from '../aide-ecrans';

@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-010 : arrêter une tâche à l'écran (« Stop », RG-TRAITEMENTS-031, RG-TRAITEMENTS-032, cas T27). Une tâche
 // qui dure (déplacement d'un dépôt de 1 000 fichiers) est lancée par « Start now » ; « Stop » n'est offert que pendant
 // l'exécution ; confirmation « Stop task …? », annulée une fois (la tâche continue), puis acceptée : « Task … has been asked

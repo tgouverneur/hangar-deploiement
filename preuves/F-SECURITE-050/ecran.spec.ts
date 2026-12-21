@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-050 : preuve d'écran (Playwright), contre la pile. Anonymous access : l’accès invité est coupé puis rétabli à l’écran ; l’état le suit.
 import { api, connecter, expect, invite, message, test, unique } from '../aide-ecrans';
 

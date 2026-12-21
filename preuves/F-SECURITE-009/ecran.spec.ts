@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-009 : preuve d'écran (Playwright), contre la pile. Fiche d'un utilisateur : « Reset user token », confirmation,
 // message ; son jeton ne s'authentifie plus. Jetons actifs et royaume user-token (état de la démonstration).
 import { request } from '@playwright/test';

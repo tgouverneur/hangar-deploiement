@@ -50,6 +50,15 @@ valeur_env() {
 
 projet()  { valeur_env HANGAR_PROJET hangar; }
 
+# D-027 : adresse du journal du récepteur de webhooks de la pile, vue de l'hôte. HANGAR_PORT_WEBHOOKS de l'environnement
+# ou de .env ; sinon HANGAR_PORT_HTTP + 10 (ce qu'installer.sh écrit dans un .env d'avant D-027).
+adresse_webhooks() {
+  local port="${HANGAR_PORT_WEBHOOKS:-}"
+  [[ -n "$port" || ! -f "$DEPLOIEMENT/.env" ]] || port="$(grep -E '^HANGAR_PORT_WEBHOOKS=' "$DEPLOIEMENT/.env" | tail -1 | cut -d= -f2)"
+  [[ -n "$port" ]] || port=$(( $(valeur_env HANGAR_PORT_HTTP 8080) + 10 ))
+  printf 'http://127.0.0.1:%s' "$port"
+}
+
 # docker compose sur la pile de ce dépôt, avec .env s'il existe, sinon .env.example.
 compose() {
   local envf="$DEPLOIEMENT/.env"

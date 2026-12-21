@@ -10,7 +10,7 @@ test('Champs génériques du formulaire de tâche', async ({ page }) => {
   await page.goto('/operations/tasks/new');
   await page.getByRole('link', { name: /Rebuild search index/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Rebuild search index');
-  const depot = page.getByRole('combobox', { name: 'Repository', exact: true });
+  const depot = page.getByRole('combobox', { name: 'Target repository', exact: true });
   await expect(depot).toBeVisible();
   await expect(depot.locator('option', { hasText: 'Every repository' })).toHaveCount(1);
   await expect(page.getByText('Choose a repository.')).toBeVisible();

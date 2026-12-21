@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-ADMIN-111 : changer la phase du cycle de vie (RG-ADMIN-085, RG-SOCLE-037) : phase inconnue (ou OFF) refusée en 400 ;
 // PUT /lifecycle/phase CAPABILITIES ne vaut que pour l'instance qui répond (en-tête X-Hangar-Instance) : elle quitte TASKS,
 // l'autre y reste ; remise en TASKS, elle y revient (« Entering phase TASKS » dans son journal). Les deux instances sont

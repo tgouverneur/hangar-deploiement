@@ -4,7 +4,8 @@
 #
 #   outils/installer.sh [--sans-maj] [--attente <secondes>] [--reconstruire]
 #
-# 1. vérifie les prérequis ; crée .env depuis .env.example s'il manque ;
+# 1. vérifie les prérequis ; crée .env depuis .env.example s'il manque (et y ajoute les ports nouveaux :
+#    HANGAR_PORT_WEBHOOKS, D-027 ; HANGAR_PORT_HTTPS, RG-SOCLE-059) ;
 # 2. clone les dépôts applicatifs absents à côté de hangar-deploiement, met à jour (fast-forward) ceux qui sont propres
 #    sur main (sauf --sans-maj), puis leurs sous-modules (git submodule update --init --recursive : les contrats de
 #    hangar-backend suivent le commit que le serveur désigne). Un sous-module seulement en retard sur ce commit ne rend pas
@@ -40,6 +41,18 @@ if [[ ! -f "$DEPLOIEMENT/.env" ]]; then
   info ".env créé depuis .env.example (valeurs d'essai locales)"
 fi
 p="$(projet)"
+# Ports ajoutés après la création de piles existantes : une pile dont le .env n'a pas la variable prend un port tiré de
+# HANGAR_PORT_HTTP (jamais celui d'une autre pile décalée de 100 × n) : récepteur de webhooks (D-027) HTTP + 10, HTTPS du
+# répartiteur (RG-SOCLE-059) HTTP + 363 (8090 et 8443 pour la pile par défaut).
+ajouter_port() {
+  local nom="$1" ecart="$2" raison="$3" port
+  grep -qE "^$nom=" "$DEPLOIEMENT/.env" && return 0
+  port=$(( $(valeur_env HANGAR_PORT_HTTP 8080) + ecart ))
+  printf '\n# %s, ajouté par installer.sh.\n%s=%s\n' "$raison" "$nom" "$port" >> "$DEPLOIEMENT/.env"
+  info ".env : $nom=$port ajouté ($raison)"
+}
+ajouter_port HANGAR_PORT_WEBHOOKS 10 "récepteur de webhooks, D-027"
+ajouter_port HANGAR_PORT_HTTPS 363 "HTTPS du répartiteur, RG-SOCLE-059"
 
 # 2. Dépôts applicatifs
 for var in HANGAR_BACKEND_DIR HANGAR_FRONTEND_DIR; do

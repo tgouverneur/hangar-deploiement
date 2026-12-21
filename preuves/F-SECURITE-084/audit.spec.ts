@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-084 : audit de la configuration de sécurité (RG-SECURITE-135), dans le journal d'audit d'ADMIN (audit/audit.log
 // des deux instances ; capacité « Audit trail » active, démonstration) : utilisateur, rôle, privilège créés, modifiés,
 // supprimés ; royaumes et accès invité changés. Les réglages remis sont ceux de la démonstration.

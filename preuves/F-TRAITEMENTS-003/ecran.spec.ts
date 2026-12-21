@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-003 : preuve d'écran (choix du type), même parcours que F-TRAITEMENTS-004 : liste, choix du type, création, résumé, Start now, réglages, suppression.
 // résumé (002), « Start now » (009), réglages enregistrés (005), suppression (008).
 import { api, connecter, expect, test, unique } from '../aide-ecrans';

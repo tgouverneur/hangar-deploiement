@@ -35,6 +35,7 @@ sonde_de() {
     mailpit)    echo "wget -q -T 4 -O /dev/null http://mailpit:8025/livez && nc -z -w 3 mailpit 1025" ;;
     keycloak)   echo "wget -q -T 4 -O /dev/null http://keycloak:9000/health/ready" ;;
     sortie)     echo "nc -z -w 3 sortie 3128" ;;
+    recepteur-webhooks) echo "wget -q -T 4 -O /dev/null http://recepteur-webhooks:8080/_sante" ;;
     *)          echo "" ;;
   esac
 }

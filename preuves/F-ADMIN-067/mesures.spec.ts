@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : gel de la grappe en lecture seule)
 // F-ADMIN-067 : métrique « lecture seule » (RG-ADMIN-055) : jauges readonly.enabled, readonly.pending et readonly.freezeTime
 // de l'instance ; 0 hors gel, 1 pendant le gel de la grappe, 0 après la levée. Le gel est toujours levé à la fin.
 import { api, expect, test } from '../aide-ecrans';

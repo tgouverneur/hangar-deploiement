@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : gel de la grappe en lecture seule)
 // F-ADMIN-057 : contrôle de santé « Read-only mode » (RG-ADMIN-052) : sain hors gel ; grappe gelée, en attention sur les deux
 // instances avec le motif ; sain de nouveau après la levée. Une instance lit les contrôles de l'autre dans leur dernière
 // publication (toutes les 15 s, RG-ADMIN-045) : chaque état est relu après 20 s, deux fois. Le gel est toujours levé à la fin.

@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-TRAITEMENTS-048 : capacité « Task scheduler » (système) : désactivée, aucune tâche ne démarre (409
 // traitements.scheduler.paused, sur les deux instances en 5 s) ; réactivée, la tâche démarre. Rétablie à la fin.
 import { api, expect, test, unique } from '../aide-ecrans';

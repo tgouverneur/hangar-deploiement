@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-044 : enregistrer les royaumes actifs (RG-SECURITE-060, 061, 065), par l'API de la pile : ordre relu tel
 // qu'enregistré ; royaume inconnu refusé ; une liste sans royaume qui connecte un administrateur refusée (« user-token » seul) ;
 // retirer le royaume des jetons : un jeton existant est refusé sur chaque instance en 5 s (D-009) ; le remettre : accepté.

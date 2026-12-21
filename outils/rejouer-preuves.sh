@@ -17,11 +17,15 @@
 # Une passe = UN conteneur Hurl pour toutes les preuves API (--jobs, défaut 1) puis UN conteneur Playwright pour toutes
 # les preuves d'écran (--workers, défaut 1). En parallèle (--workers 4, --jobs 4), les preuves se gênent : elles
 # changent des réglages communs de la pile (gel, sessions de l'administrateur, tâches) ; essai du 2026-12-21 sur
-# TRAITEMENTS et ses dépendants : 401 et 503 qui n'apparaissent pas en série. Réservé à un lot de preuves indépendantes ;
-# une preuve d'écran qui porte la ligne « // preuve: seule » est alors jouée après les autres, seule (même conteneur). Le résultat de
+# TRAITEMENTS et ses dépendants : 401 et 503 qui n'apparaissent pas en série. Une preuve d'écran qui porte la ligne
+# « // preuve: seule » est jouée après les autres, seule (même conteneur) : depuis le 2026-12-21, toutes celles qui touchent
+# l'état commun de la pile (gel, connexion de l'administrateur, royaumes, accès invité, jetons, tâches, ordonnanceur, phases)
+# la portent, ce qui permet --workers 4 sur les autres. Le résultat de
 # chaque preuve est lu dans les rapports JSON de Hurl et de Playwright : une preuve absente du rapport est en défaut.
 # Aucun résultat enregistré n'est cru : tout est rejoué. Variables Hurl : base, mailpit (API de Mailpit de la pile, pour lire
-# un courriel envoyé), docker_debut (premier port docker publié par la pile ; HANGAR_PORT_DOCKER_DEBUT pour les preuves
+# un courriel envoyé), webhooks (journal du récepteur de webhooks de la pile, D-027 : GET {{webhooks}}/_appels, DELETE pour
+# le vider ; HANGAR_WEBHOOKS pour les preuves d'écran ; Hangar y envoie à http://recepteur-webhooks:8080/<chemin>),
+# docker_debut (premier port docker publié par la pile ; HANGAR_PORT_DOCKER_DEBUT pour les preuves
 # d'écran), docker_prefixe (même début / 100 : http://127.0.0.1:{{docker_prefixe}}<deux derniers chiffres du port interne>),
 # utilisateur, mot_de_passe, s3_cle et s3_secret (MinIO de la pile ; secrets, masqués).
 # Refusé : une fonction livrée sans preuve ; une preuve sans réponse attendue (« HTTP <code> ») ou sans [Asserts] ;
@@ -93,6 +97,7 @@ info "${#livrees[@]} fonction(s) livrée(s), ${#demandees[@]} demandée(s), ${#e
 # Dépôts docker : port de l'hôte = début de la plage publiée (multiple de 100) + deux derniers chiffres du port interne
 # (18000-18099) ; une preuve docker écrit http://127.0.0.1:{{docker_prefixe}}<deux chiffres>.
 debut_docker="$(valeur_env HANGAR_PORT_DOCKER_DEBUT 18000)"
+webhooks="$(adresse_webhooks)"
 ((debut_docker % 100 == 0)) || echec "HANGAR_PORT_DOCKER_DEBUT ($debut_docker) doit être un multiple de 100 pour les preuves docker"
 docker_prefixe=$((debut_docker / 100))
 
@@ -159,6 +164,7 @@ if ((${#hurls[@]})); then
   docker run --rm --network host -u "$(id -u):$(id -g)" -v "$PREUVES:/p:ro" -v "$RAPPORTS:/r" "$IMG_HURL" --test \
     --jobs "$JOBS" --report-json /r/hurl \
     --variable "base=$BASE" --variable "mailpit=http://127.0.0.1:$(valeur_env HANGAR_PORT_MAILPIT 8025)" \
+    --variable "webhooks=$webhooks" \
     --variable "utilisateur=$(valeur_env HANGAR_DEMO_UTILISATEUR)" --variable "docker_debut=$debut_docker" \
     --variable "docker_prefixe=$docker_prefixe" \
     --secret "mot_de_passe=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
@@ -185,7 +191,7 @@ if ((${#ecrans[@]} + ${#ecrans_seuls[@]})); then
     fi
     script+='; exit $r'
     docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e "BASE_URL=$BASE" \
-      -e "HANGAR_PORT_DOCKER_DEBUT=$debut_docker" \
+      -e "HANGAR_PORT_DOCKER_DEBUT=$debut_docker" -e "HANGAR_WEBHOOKS=$webhooks" \
       -e "HANGAR_UTILISATEUR=$(valeur_env HANGAR_DEMO_UTILISATEUR)" -e "HANGAR_MOT_DE_PASSE=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
       -v "$PREUVES:/p" -v "$RAPPORTS:/r" -w /p "$IMG_PLAYWRIGHT" sh -c "$script" >&2 || true
     while read -r r nom; do

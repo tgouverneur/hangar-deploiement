@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-054 : preuve d'écran (Playwright), contre la pile. My account, jeton utilisateur : « Generate user token », mot de
 // passe confirmé dans la fenêtre commune de la coquille (F-COQUILLE-007), codes montrés (8 et 44 caractères) et utilisables en
 // Basic ; « Reset user token » en donne d'autres. Jetons actifs et royaume user-token (état de la démonstration).

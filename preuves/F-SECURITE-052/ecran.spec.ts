@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
 // F-SECURITE-052 : preuve d'écran (Playwright), contre la pile. User tokens : durée hors bornes refusée sous le champ ; changer
 // la durée demande confirmation, puis « User token settings saved » ; relu par l'API. Remis à 90 jours (démonstration).
 import { champ } from '../aide-depots';

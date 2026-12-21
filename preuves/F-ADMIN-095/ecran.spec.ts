@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : gel de la grappe en lecture seule)
 // F-ADMIN-095 : preuve d'écran (Playwright), contre la pile. « Nodes » : les deux instances ; mode lecture seule activé puis
 // désactivé (F-ADMIN-098, F-ADMIN-099), lu par l'API.
 import { api, connecter, expect, test } from '../aide-ecrans';

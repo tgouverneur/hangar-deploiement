@@ -1,3 +1,4 @@
+// preuve: seule (état commun de la pile : tâches : lancées, arrêtées, ordonnanceur ou phase des tâches)
 // F-ADMIN-083 : support ZIP, case « Task log files » seule (RG-ADMIN-071) : log/tasks/*.log modifiés depuis moins de 24 h,
 // rien d'autre. La tâche « Manual demo » (démonstration) est lancée d'abord, pour qu'un journal récent existe ; l'archive
 // est demandée jusqu'à ce que les deux instances en aient fabriqué une.

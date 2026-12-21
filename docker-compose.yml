@@ -1,5 +1,6 @@
 # Pile complète Hangar en local (X-005) : 2 serveurs, 2 écrans, répartiteur sans affinité (X-002), PostgreSQL (X-004),
-# MinIO (X-007), OpenLDAP, Mailpit, Keycloak (D-003, D-004), et la sortie filtrée vers les registres publics (D-003).
+# MinIO (X-007), OpenLDAP, Mailpit, Keycloak (D-003, D-004), le récepteur de webhooks (D-027) et la sortie filtrée vers
+# les registres publics (D-003).
 #
 #   docker compose up -d --wait        (ou : outils/installer.sh)
 #
@@ -47,10 +48,10 @@ x-serveur: &serveur
     # Seule sortie : le mandataire filtrant (D-003).
     HTTP_PROXY: http://sortie:3128
     HTTPS_PROXY: http://sortie:3128
-    NO_PROXY: localhost,127.0.0.1,postgres,minio,openldap,mailpit,keycloak,repartiteur,backend-1,backend-2,frontend-1,frontend-2
+    NO_PROXY: localhost,127.0.0.1,postgres,minio,openldap,mailpit,keycloak,recepteur-webhooks,repartiteur,backend-1,backend-2,frontend-1,frontend-2
     JAVA_TOOL_OPTIONS: >-
       -Dhttp.proxyHost=sortie -Dhttp.proxyPort=3128 -Dhttps.proxyHost=sortie -Dhttps.proxyPort=3128
-      -Dhttp.nonProxyHosts=localhost|127.0.0.1|postgres|minio|openldap|mailpit|keycloak|repartiteur|backend-1|backend-2
+      -Dhttp.nonProxyHosts=localhost|127.0.0.1|postgres|minio|openldap|mailpit|keycloak|recepteur-webhooks|repartiteur|backend-1|backend-2
   volumes:
     # Données et stockage « fichier » partagés par toutes les instances (X-002, X-007).
     - stockage-fichier:/var/lib/hangar
@@ -96,6 +97,8 @@ services:
       - ./repartiteur:/etc/nginx/repartiteur:ro
     ports:
       - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_HTTP:-8080}:8080"
+      # HTTPS (RG-SOCLE-059) : n'écoute qu'une fois activé par outils/https.sh.
+      - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_HTTPS:-8443}:8443"
       - "${HANGAR_ADRESSE_ECOUTE:-127.0.0.1}:${HANGAR_PORT_DOCKER_DEBUT:-18000}-${HANGAR_PORT_DOCKER_FIN:-18099}:18000-18099"
     networks: [interne, expose]
     healthcheck:
@@ -201,6 +204,25 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+
+  # Récepteur de webhooks local (D-027) : Hangar y envoie ses webhooks (audit, tâches…) à
+  # http://recepteur-webhooks:8080/<chemin> ; il enregistre chaque appel, n'appelle jamais rien (aucune sortie), et rend son
+  # journal aux preuves sur 127.0.0.1 (GET /_appels, DELETE /_appels ; recepteur-webhooks/recepteur.py).
+  recepteur-webhooks:
+    image: ${HANGAR_PYTHON_IMAGE:-python:3.12-slim}
+    restart: unless-stopped
+    command: ["python", "-I", "/recepteur/recepteur.py", "8080"]
+    read_only: true
+    volumes:
+      - ./recepteur-webhooks:/recepteur:ro
+    ports:
+      - "127.0.0.1:${HANGAR_PORT_WEBHOOKS:-8090}:8080"
+    networks: [interne, expose]
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/_sante', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
 
   # Mandataire de sortie : seule route des serveurs vers l'extérieur, limitée aux registres publics de D-003
   # (sortie/autorises.txt, contrôlé par outils/isolement.sh). Journal des échanges sur sa sortie standard.
