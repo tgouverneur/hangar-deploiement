@@ -1,8 +1,8 @@
 # F-CONTENU-089 : poser ou retirer une étiquette sans le droit (écrite par la vérification CONTENU, rattrapage E) :
 # un compte qui n'a que tags:read reçoit 403 auth.forbidden à la pose comme au retrait, et le composant ne porte pas
 # l'étiquette ; un compte qui a tags:write mais ne voit pas le dépôt ne touche à rien (aucun composant choisi, matched 0),
-# rien n'est étiqueté (l'étiquette ne se pose que sur les composants visibles par l'appelant). Aucune action d'un privilège
-# « application » ne donne tags:write (write n'est pas une action permise) : le compte reçoit tags:* (voir Q-CONTENU-011).
+# rien n'est étiqueté (l'étiquette ne se pose que sur les composants visibles par l'appelant). « write » n'est pas une action
+# d'un privilège « application » : tags:write se donne par un privilège « wildcard » ou par tags:* (RG-CONTENU-127) ; ici tags:*.
 POST {{base}}/api/v1/session
 {"username": "{{utilisateur}}", "password": "{{mot_de_passe}}"}
 HTTP 200
