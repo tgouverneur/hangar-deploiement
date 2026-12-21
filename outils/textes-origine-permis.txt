@@ -26,3 +26,10 @@ cleanup.orphaned.search.records
 # Intégration de la vague 3 : valeur de l'en-tête Content-Security-Policy des réponses des dépôts, imposée par formats.yaml
 # (RepositoryCsp, RG-FORMATS-003) ; une valeur d'en-tête, jamais affichée comme texte.
 sandbox allow-forms allow-modals allow-popups allow-presentation allow-scripts allow-top-navigation
+
+# Rattrapage F, SECURITE (SAML, D-029) : identifiants normalisés des réglages d'un analyseur XML (Xerces, SAX), valeurs
+# techniques imposées par la bibliothèque Java pour refuser DTD et entités externes ; jamais affichées.
+http://apache.org/xml/features/disallow-doctype-decl
+http://xml.org/sax/features/external-general-entities
+http://xml.org/sax/features/external-parameter-entities
+http://apache.org/xml/features/nonvalidating/load-external-dtd

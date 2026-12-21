@@ -346,6 +346,73 @@
       ]
     },
     {
+      "nom": "SECURITE : rôle de correspondance du groupe hangar-sso-developers de Keycloak, SAML et OAuth 2.0 (F-SECURITE-011, 015, 121)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "hangar-sso-developers",
+        "name": "Developers (single sign-on)",
+        "description": "Members of the hangar-sso-developers group of the identity provider",
+        "source": "saml",
+        "privileges": [
+          "demo-deploy",
+          "hangar-search-read"
+        ],
+        "roles": []
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : réglages OAuth 2.0 / OIDC vers le Keycloak de la pile, royaume non activé (F-SECURITE-058)",
+      "methode": "PUT",
+      "chemin": "/api/v1/security/oauth2",
+      "corps": {
+        "clientId": "hangar",
+        "clientSecret": "${HANGAR_KEYCLOAK_CLIENT_SECRET}",
+        "authorizationUrl": "${HANGAR_KEYCLOAK_NAVIGATEUR}/realms/hangar/protocol/openid-connect/auth",
+        "logoutUrl": "${HANGAR_KEYCLOAK_NAVIGATEUR}/realms/hangar/protocol/openid-connect/logout",
+        "tokenUrl": "${HANGAR_KEYCLOAK_PILE}/realms/hangar/protocol/openid-connect/token",
+        "jwksUrl": "${HANGAR_KEYCLOAK_PILE}/realms/hangar/protocol/openid-connect/certs",
+        "jwsAlgorithm": "RS256",
+        "usernameClaim": "preferred_username",
+        "firstNameClaim": "given_name",
+        "lastNameClaim": "family_name",
+        "emailClaim": "email",
+        "groupsClaim": "groups",
+        "exactMatchClaims": null,
+        "authorizationParameters": null,
+        "tokenRequestParameters": null
+      },
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "SECURITE : réglages SAML vers le Keycloak de la pile, royaume non activé (F-SECURITE-056)",
+      "methode": "PUT",
+      "chemin": "/api/v1/security/saml",
+      "corps": {
+        "idpMetadata": "${HANGAR_KEYCLOAK_SAML_METADONNEES}",
+        "entityId": "urn:hangar:saml",
+        "validateResponseSignature": null,
+        "validateAssertionSignature": null,
+        "defaultRole": null,
+        "usernameAttribute": "username",
+        "firstNameAttribute": "firstName",
+        "lastNameAttribute": "lastName",
+        "emailAttribute": "email",
+        "groupsAttribute": "groups"
+      },
+      "attendu": [
+        200
+      ]
+    },
+    {
       "nom": "SECURITE : royaumes local puis LDAP, puis jetons utilisateur, puis rôle par défaut (F-SECURITE-044, 042, 048)",
       "methode": "PUT",
       "chemin": "/api/v1/security/realms",
