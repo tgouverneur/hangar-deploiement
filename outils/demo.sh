@@ -5,7 +5,7 @@
 #   outils/demo.sh [--scenario <fichier>] [--base <url>] [--forcer] [--verifier-seulement]
 #
 # 1. contrôle la plage fictive de tout le scénario (PROJET.md § 4) : courriels en @example.org/.com/.net, coordonnées
-#    sous com.example / org.example, adresses vers example.* ou la pile ; un identifiant hors plage refuse tout ;
+#    sous com.example / org.example, adresses vers example.*, localhost ou le récepteur de webhooks de la pile (D-027) ; un identifiant hors plage refuse tout ;
 # 2. périmée si le scénario a changé, si la base a été recréée, ou si le contrôle du scénario échoue : alors chaque étape
 #    est rejouée par l'API (« deja » : codes qui disent que la donnée existe déjà, acceptés) ;
 # 3. écrit le tampon .etat/demo/<projet>.json.
@@ -39,6 +39,8 @@ sc = json.loads(brut)
 
 # 1. Plage fictive
 DOMAINES = re.compile(r"(^|\.)example\.(org|com|net)$")
+# Services internes de la pile (réseau « interne », aucune sortie) : seul le récepteur de webhooks (D-027) est une cible.
+SERVICES_PILE = ("recepteur-webhooks",)
 fautes = []
 def parcourir(v, ou):
     if isinstance(v, dict):
@@ -49,7 +51,8 @@ def parcourir(v, ou):
         for dom in re.findall(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})", v):
             if not DOMAINES.search(dom.lower()): fautes.append(f"{ou} : courriel hors plage (domaine {dom})")
         for h in re.findall(r"[a-z][a-z0-9+.-]*://([^/:\s\"']+)", v):
-            if not (DOMAINES.search(h.lower()) or h in ("localhost", "127.0.0.1")): fautes.append(f"{ou} : adresse hors plage ({h})")
+            if not (DOMAINES.search(h.lower()) or h in ("localhost", "127.0.0.1") or h in SERVICES_PILE):
+                fautes.append(f"{ou} : adresse hors plage ({h})")
         for g in re.findall(r"\b((?:com|org|net|be|fr|io)\.[a-z][a-z0-9_-]*)(?:[.:][A-Za-z0-9_.:-]*)?", v):
             if g not in ("com.example", "org.example", "net.example"): fautes.append(f"{ou} : coordonnée hors plage ({g}…)")
 parcourir(sc, "scenario")
