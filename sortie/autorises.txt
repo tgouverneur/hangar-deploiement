@@ -19,5 +19,7 @@ files.pythonhosted.org
 registry-1.docker.io
 auth.docker.io
 production.cloudflare.docker.com
+# Couches de Docker Hub servies par redirection 307 (constaté le 2026-12-21, Q-FORMATS-006)
+production.cloudfront.docker.com
 # Dépôts Helm publics (liste à confirmer : doute adressé au commanditaire)
 charts.helm.sh

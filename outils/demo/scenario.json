@@ -1,5 +1,5 @@
 {
-  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Vague 2 : TRAITEMENTS (rôle et utilisateur exploit, tâches « Weekly demo » et « Manual demo » sur demo-file, webhooks, description de l'API) ; ADMIN (courriel vers Mailpit, niveau com.example.demo en DEBUG, capacités, instances, santé) ; STOCKAGE (demo-file avec alerte de 100 MB, demo-m1, demo-m2, groupe demo-group). Non mis : gel, arrêt d'instance, « Public address », « Global webhook » (aucun récepteur dans la pile), stockage S3 (clés de MinIO hors du scénario). Vague 3 : DEPOTS (politique demo-90-jours, dépôts demo-docs, demo-proxy, demo-images, demo-npm, demo-pypi, demo-helm, règle demo-bloque, sélecteur demo-docs) ; FORMATS (raw-ex avec docs/guide.txt, maven-releases-ex avec le POM et la métadonnée com.example:demo:1.0, helm-hosted-ex, pypi-hosted-ex, envoyés sur /repository/…) ; CONTENU (demo-maven, demo-maven-snap, demo-raw, groupe demo-maven-group, sélecteur docs-raw ; envois lib-demo et fichiers raw par l'écran d'envoi, parcours, recherche, tâche « Rebuild search index »). Rattrapage A : DEPOTS (fichiers de demo-docs, privilège « Selected content », rôle demo-selection, utilisatrice dora ; lecture permise et refusée par le sélecteur, chemin bloqué par la règle de routage de demo-proxy) ; FORMATS (npm-hosted-ex : npm publish demo-tool 1.0.0, dist-tag beta ; docker-hosted-ex) ; CONTENU (étiquette build-demo-142 créée, posée et cherchée par l'API). Non mis : apt (une clé de signature PGP serait nécessaire), contenu des proxys (rempli par les clients). Rattrapage B : SOCLE (liste des hôtes distants permis aux dépôts proxy, en lecture seule : aucun hôte n'est ajouté, cela ouvrirait la sortie de la pile vers l'extérieur). Rattrapage B, SECURITE : jetons utilisateur activés (expiration à 90 jours), royaumes local et user-token, certificat de confiance fictif auto-signé de repo.example.org. Rattrapage E, COQUILLE : rien à créer ; l'accès invité étant activé par le scénario, l'en-tête Server est envoyé à tous (RG-COQUILLE-007) ; le centre d'usage compte aussi les requêtes du client docker (F-COQUILLE-052). Rattrapage E, SOCLE : en-tête Server selon l'accès invité (F-SOCLE-070, Q-COQUILLE-008). Rattrapage E, FORMATS : tâche « Maven: publish index files » de maven-releases-ex (à la demande, à lancer depuis l'écran des tâches ; ensuite .index/nexus-maven-repository-index.properties répond 200) ; un dépôt docker demande toujours docker login, même accès invité activé (Q-FORMATS-008). Rattrapage E, DEPOTS : webhook global « repository » vers le récepteur de webhooks de la pile (D-027) ; les créations, modifications et suppressions de dépôts se lisent dans son journal (/_appels?chemin=/demo/repository). Rattrapage E, STOCKAGE : tâches à la demande « Prepare repair plan » (demo-raw, 30 dernières minutes) et « Apply repair plans » (F-STOCKAGE-023, F-STOCKAGE-070, F-TRAITEMENTS-047), à lancer depuis l'écran des tâches, la préparation d'abord ; le résumé « Repair plan » de l'écran des tâches les compte. Non mis : le gel (il bloquerait la démonstration partagée).",
+  "description": "Démonstration Hangar, données fictives créées par l'application elle-même (API). Plage fictive : *@example.org, com.example (PROJET.md § 4). Vague 1 : session du compte de démonstration (F-COQUILLE-004, -013) ; SECURITE (spec § 8) : privilèges, rôles, utilisateurs alice, bob, carol (désactivée) et accès invité activé ; COQUILLE : état des écrans, About, usage (lecture seule) ; SOCLE : listes de choix (vides tant que DEPOTS ne crée pas de dépôt). Vague 2 : TRAITEMENTS (rôle et utilisateur exploit, tâches « Weekly demo » et « Manual demo » sur demo-file, webhooks, description de l'API) ; ADMIN (courriel vers Mailpit, niveau com.example.demo en DEBUG, capacités, instances, santé) ; STOCKAGE (demo-file avec alerte de 100 MB, demo-m1, demo-m2, groupe demo-group). Non mis : gel, arrêt d'instance, « Public address », « Global webhook » (aucun récepteur dans la pile), stockage S3 (clés de MinIO hors du scénario). Vague 3 : DEPOTS (politique demo-90-jours, dépôts demo-docs, demo-proxy, demo-images, demo-npm, demo-pypi, demo-helm, règle demo-bloque, sélecteur demo-docs) ; FORMATS (raw-ex avec docs/guide.txt, maven-releases-ex avec le POM et la métadonnée com.example:demo:1.0, helm-hosted-ex, pypi-hosted-ex, envoyés sur /repository/…) ; CONTENU (demo-maven, demo-maven-snap, demo-raw, groupe demo-maven-group, sélecteur docs-raw ; envois lib-demo et fichiers raw par l'écran d'envoi, parcours, recherche, tâche « Rebuild search index »). Rattrapage A : DEPOTS (fichiers de demo-docs, privilège « Selected content », rôle demo-selection, utilisatrice dora ; lecture permise et refusée par le sélecteur, chemin bloqué par la règle de routage de demo-proxy) ; FORMATS (npm-hosted-ex : npm publish demo-tool 1.0.0, dist-tag beta ; docker-hosted-ex) ; CONTENU (étiquette build-demo-142 créée, posée et cherchée par l'API). Non mis : apt (une clé de signature PGP serait nécessaire), contenu des proxys (rempli par les clients). Rattrapage B : SOCLE (liste des hôtes distants permis aux dépôts proxy, en lecture seule : aucun hôte n'est ajouté, cela ouvrirait la sortie de la pile vers l'extérieur). Rattrapage B, SECURITE : jetons utilisateur activés (expiration à 90 jours), royaumes local et user-token, certificat de confiance fictif auto-signé de repo.example.org. Rattrapage E, COQUILLE : rien à créer ; l'accès invité étant activé par le scénario, l'en-tête Server est envoyé à tous (RG-COQUILLE-007) ; le centre d'usage compte aussi les requêtes du client docker (F-COQUILLE-052). Rattrapage E, SOCLE : en-tête Server selon l'accès invité (F-SOCLE-070, Q-COQUILLE-008). Rattrapage E, FORMATS : tâche « Maven: publish index files » de maven-releases-ex (à la demande, à lancer depuis l'écran des tâches ; ensuite .index/nexus-maven-repository-index.properties répond 200) ; un dépôt docker demande toujours docker login, même accès invité activé (Q-FORMATS-008). Rattrapage E, DEPOTS : webhook global « repository » vers le récepteur de webhooks de la pile (D-027) ; les créations, modifications et suppressions de dépôts se lisent dans son journal (/_appels?chemin=/demo/repository). Rattrapage E, SECURITE : annuaire OpenLDAP de la pile (outils/demo/ldap-demo.ldif chargé par demo.sh : ldapuser et ldapdan, groupes ldap-developers et ldap-operators, compte de lecture cn=readonly ; mots de passe de .env), rôle de correspondance ldap-developers, royaumes local, LDAP puis jetons utilisateur, capacité « Default role » (rôle demo-signed-in, recherche seulement : hangar-anonymous donnerait la lecture de tous les dépôts et casserait l'étape du sélecteur de DEPOTS). Rattrapage E, STOCKAGE : tâches à la demande « Prepare repair plan » (demo-raw, 30 dernières minutes) et « Apply repair plans » (F-STOCKAGE-023, F-STOCKAGE-070, F-TRAITEMENTS-047), à lancer depuis l'écran des tâches, la préparation d'abord ; le résumé « Repair plan » de l'écran des tâches les compte. Non mis : le gel (il bloquerait la démonstration partagée).",
   "etapes": [
     {
       "nom": "compte de démonstration : utilisateur courant",
@@ -233,6 +233,146 @@
       "nom": "SECURITE : liste des certificats (F-SECURITE-023)",
       "methode": "GET",
       "chemin": "/api/v1/security/certificates",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "SECURITE : rôle de correspondance du groupe LDAP ldap-developers (F-SECURITE-011, 015)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "ldap-developers",
+        "name": "Developers (LDAP)",
+        "description": "Members of the ldap-developers group",
+        "source": "ldap",
+        "privileges": [
+          "demo-deploy",
+          "hangar-search-read"
+        ],
+        "roles": []
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : annuaire OpenLDAP de la pile (F-SECURITE-033, modèle POSIX à groupes statiques)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/ldap/servers",
+      "corps": {
+        "connection": {
+          "name": "Demo directory",
+          "protocol": "ldap",
+          "host": "openldap",
+          "port": 389,
+          "useTrustStore": false,
+          "searchBase": "dc=example,dc=org",
+          "authScheme": "simple",
+          "saslRealm": null,
+          "authUsername": "cn=readonly,dc=example,dc=org",
+          "connectionTimeoutSeconds": 30,
+          "retryDelaySeconds": 300,
+          "maxIncidents": 3,
+          "authPassword": "${HANGAR_DEMO_LDAP_LECTURE_MDP}"
+        },
+        "userAndGroup": {
+          "userBaseDn": "ou=people",
+          "userSubtree": false,
+          "userObjectClass": "inetOrgPerson",
+          "userLdapFilter": null,
+          "userIdAttribute": "uid",
+          "userRealNameAttribute": "cn",
+          "userEmailAttribute": "mail",
+          "userPasswordAttribute": null,
+          "ldapGroupsAsRoles": true,
+          "groupType": "static",
+          "groupBaseDn": "ou=groups",
+          "groupSubtree": false,
+          "groupObjectClass": "groupOfUniqueNames",
+          "groupIdAttribute": "cn",
+          "groupMemberAttribute": "uniqueMember",
+          "groupMemberFormat": "uid=${username},ou=people,dc=example,dc=org",
+          "userMemberOfAttribute": null
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : rôle demo-signed-in, rôle par défaut de tout utilisateur connecté (recherche seulement, F-SECURITE-048)",
+      "methode": "POST",
+      "chemin": "/api/v1/security/roles",
+      "corps": {
+        "id": "demo-signed-in",
+        "name": "Signed-in users",
+        "description": "Given to every signed-in user (default role)",
+        "source": "local",
+        "privileges": [
+          "hangar-search-read"
+        ],
+        "roles": []
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : capacité « Default role » : tout utilisateur connecté a demo-signed-in (F-SECURITE-048)",
+      "methode": "POST",
+      "chemin": "/api/v1/capabilities",
+      "corps": {
+        "typeId": "defaultrole",
+        "notes": "Demonstration",
+        "properties": {
+          "role": "demo-signed-in"
+        }
+      },
+      "attendu": [
+        201
+      ],
+      "deja": [
+        409
+      ]
+    },
+    {
+      "nom": "SECURITE : royaumes local puis LDAP, puis jetons utilisateur, puis rôle par défaut (F-SECURITE-044, 042, 048)",
+      "methode": "PUT",
+      "chemin": "/api/v1/security/realms",
+      "corps": {
+        "active": [
+          "local-authenticating",
+          "ldap",
+          "user-token",
+          "default-role"
+        ]
+      },
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "SECURITE : annuaires (F-SECURITE-032)",
+      "methode": "GET",
+      "chemin": "/api/v1/security/ldap/servers",
+      "attendu": [
+        200
+      ]
+    },
+    {
+      "nom": "SECURITE : groupes de l'annuaire vus comme rôles externes (F-SECURITE-015, source ldap)",
+      "methode": "GET",
+      "chemin": "/api/v1/security/user-sources/ldap/roles?q=ldap",
       "attendu": [
         200
       ]
