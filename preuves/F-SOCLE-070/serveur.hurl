@@ -44,7 +44,8 @@ DELETE {{base}}/api/v1/session
 X-XSRF-TOKEN: {{xsrf}}
 HTTP 204
 
-# Non connecté, accès anonyme désactivé (vu par toutes les instances en 5 s au plus) : refus sans Server.
+# Non connecté, accès anonyme désactivé (vu par toutes les instances en 5 s au plus) : refus sans Server. Chaque requête
+# non connectée est réessayée : le répartiteur peut l'envoyer à l'autre instance, qui a jusqu'à 5 s pour relire le réglage.
 GET {{base}}/api/v1/ui/about
 [Options]
 retry: 40
@@ -54,12 +55,18 @@ HTTP 401
 header "Server" not exists
 
 GET {{base}}/api/v1/session
+[Options]
+retry: 40
+retry-interval: 250
 HTTP 200
 [Asserts]
 jsonpath "$.authenticated" == false
 header "Server" not exists
 
 POST {{base}}/api/v1/session
+[Options]
+retry: 40
+retry-interval: 250
 {
   "username": "{{utilisateur}}",
   "password": "pas-le-bon-mot-de-passe"
@@ -69,6 +76,9 @@ HTTP 401
 header "Server" not exists
 
 GET {{base}}/repository/inconnu-preuve-r56/
+[Options]
+retry: 40
+retry-interval: 250
 HTTP *
 [Asserts]
 status >= 400

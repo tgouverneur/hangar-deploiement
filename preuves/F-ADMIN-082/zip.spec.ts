@@ -12,11 +12,12 @@ test('Support ZIP : journal d’audit', async () => {
   const autre = (await instances(ctx)).find((i) => i.name !== instance)!.id;
   const lignes = entrees.get('log/audit/audit.log')!.toString().trim().split('\n').map((l) => JSON.parse(l));
   expect(lignes.length).toBeGreaterThan(0);
-  for (const l of lignes) {
-    expect(Object.keys(l)).toEqual(['timestamp', 'nodeId', 'initiator', 'domain', 'type', 'context', 'thread', 'attributes']);
-    expect(l.timestamp).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}\+0000$/);
-    expect(l.nodeId).toMatch(/^[0-9A-F]{40}$/);
-    expect(l.nodeId).not.toBe(autre);
-  }
+  // Un journal qui a vécu compte des dizaines de milliers de lignes : contrôle en JavaScript, un seul expect à la fin
+  // (4 expect par ligne dépassaient le délai de la preuve).
+  const champs = ['timestamp', 'nodeId', 'initiator', 'domain', 'type', 'context', 'thread', 'attributes'].join();
+  const fautives = lignes.filter((l) => Object.keys(l).join() !== champs
+    || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}\+0000$/.test(l.timestamp)
+    || !/^[0-9A-F]{40}$/.test(l.nodeId) || l.nodeId === autre);
+  expect(fautives.slice(0, 5), `${fautives.length} ligne(s) fautive(s) sur ${lignes.length}`).toEqual([]);
   await ctx.dispose();
 });
