@@ -110,7 +110,7 @@ inactif tant que la variable `HANGAR_PUBLIER` ne vaut pas `oui`) et par l'essai 
 | Étape | Script | Produit |
 |---|---|---|
 | images | `publication/images.sh <v> --registre r --sortie d` | images serveur et écrans (amd64 et arm64 en CI), PostgreSQL et nginx recopiés ; `images.json` (références et empreintes) |
-| chart | `publication/chart.sh <v> --registre r --sortie d` | chart Helm en OCI (sauté tant que `chart/hangar` n'est pas dans le dépôt) |
+| chart | `publication/chart.sh <v> --registre r --sortie d` | chart Helm en OCI (passe la main à `outils/publication-chart.sh` : lint, somme, garde D-034) |
 | installeur | `publication/installeur.sh <v> --sortie d [--versions-url u]` | `install.sh` marqué de sa version, `install.sh.sha256` |
 | fichier des versions | `publication/fichier-versions.sh ajouter … \| verifier f` | `versions.json` (`publication/versions.schema.json`) |
 | site | `publication/site.sh <v> --sortie d --publication d --versions f` | site construit, avec `/install.sh` et `/releases/` |

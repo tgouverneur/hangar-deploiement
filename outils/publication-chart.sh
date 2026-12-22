@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Étape « chart » du pipeline de publication (RG-INSTALLATION-033, -034 ; F-INSTALLATION-026, -027 ; X-016, D-034).
-# Appelée telle quelle par le workflow GitHub Actions (.github/workflows/publication.yml) et par l'essai local, si bien
+# Appelée telle quelle par le workflow GitHub Actions (.github/workflows/release.yml, par publication/chart.sh) et par l'essai local, si bien
 # que les deux font la même chose.
 #
-#   outils/publication-chart.sh <X.Y.Z> [--registre oci://<hôte>[:port]/<chemin>] [--sortie <dossier>]
+#   outils/publication-chart.sh <X.Y.Z> [--registre oci://<hôte>[:port]/<chemin>] [--sortie <dossier>] [--ca-file <ca.pem>]
 #
 # 1. contrôle le chart (helm lint, rendu avec des valeurs d'essai, refus attendu sans registre d'images) ;
 # 2. l'empaquette : version du chart = appVersion = X.Y.Z -> <sortie>/hangar-X.Y.Z.tgz et sa somme SHA-256
 #    (défaut <racine>/.publication/X.Y.Z/) ;
 # 3. le pousse en OCI (helm push, RG-INSTALLATION-033) :
-#    - vers un registre local (127.0.0.1 ou localhost : l'essai) : toujours, en HTTP ;
+#    - vers un registre local (127.0.0.1 ou localhost : l'essai) : toujours, en HTTP, ou en TLS avec --ca-file (registre
+#      d'essai de outils/publication-locale.sh) ;
 #    - vers tout autre registre : seulement si HANGAR_PUBLIER=oui ; sinon « Publishing is disabled (D-034). » et rien
 #      n'est poussé (code 0 : l'étape est coupée, pas en échec). Tant que le commanditaire n'a pas donné son feu vert,
 #      HANGAR_PUBLIER n'est posé nulle part.
@@ -18,16 +19,17 @@
 . "$(dirname "$0")/lib.sh"
 
 version="${1:-}"; shift || true
-REGISTRE=""; SORTIE=""
+REGISTRE=""; SORTIE=""; CA=""
 while (($#)); do
   case "$1" in
     --registre) REGISTRE="${2:-}"; shift ;;
     --sortie) SORTIE="${2:-}"; shift ;;
+    --ca-file) CA="${2:-}"; shift ;;
     *) echec "option inconnue : $1" ;;
   esac
   shift
 done
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || echec "usage : publication-chart.sh <X.Y.Z> [--registre oci://hôte/chemin] [--sortie dossier]"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || echec "usage : publication-chart.sh <X.Y.Z> [--registre oci://hôte/chemin] [--sortie dossier] [--ca-file ca.pem]"
 CHART="$DEPLOIEMENT/chart/hangar"
 [[ -f "$CHART/Chart.yaml" ]] || echec "chart introuvable : $CHART"
 if [[ -n "$(git -C "$DEPLOIEMENT" status --porcelain -- chart/)" ]]; then
@@ -72,7 +74,13 @@ ok "paquet : $paquet ($(cut -c1-12 "$paquet.sha256")…)"
 [[ "$REGISTRE" =~ ^oci://([^/]+)(/.*)?$ ]] || echec "registre mal formé : $REGISTRE (oci://hôte[:port]/chemin)"
 hote="${BASH_REMATCH[1]%%:*}"
 if [[ "$hote" == 127.0.0.1 || "$hote" == localhost ]]; then
-  helm_ push "$paquet" "$REGISTRE" --plain-http || echec "helm push vers le registre local en défaut"
+  if [[ -n "$CA" ]]; then
+    [[ -f "$CA" ]] || echec "certificat d'autorité introuvable : $CA"
+    helm_ push "$paquet" "$REGISTRE" --ca-file "$(cd "$(dirname "$CA")" && pwd)/$(basename "$CA")" \
+      || echec "helm push vers le registre local en défaut"
+  else
+    helm_ push "$paquet" "$REGISTRE" --plain-http || echec "helm push vers le registre local en défaut"
+  fi
   ok "poussé vers le registre local $REGISTRE (essai)"
 elif [[ "${HANGAR_PUBLIER:-}" == oui ]]; then
   helm_ push "$paquet" "$REGISTRE" || echec "helm push vers $REGISTRE en défaut"

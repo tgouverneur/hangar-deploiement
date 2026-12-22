@@ -124,5 +124,6 @@ args=(--fichier "$SORTIE/versions.json" --version "$version" --images "$D/images
 [[ -f "$D/chart.json" ]] && args+=(--chart "$D/chart.json")
 [[ -n "$MINIMUM" ]] && args+=(--minimum-from "$MINIMUM")
 "$PUBLICATION/fichier-versions.sh" ajouter "${args[@]}"
-"$PUBLICATION/site.sh" "$version" --sortie "$SORTIE/site" --publication "$D" --versions "$SORTIE/versions.json" --site "$SITE"
+"$PUBLICATION/site.sh" "$version" --sortie "$SORTIE/site" --publication "$D" --versions "$SORTIE/versions.json" --site "$SITE" \
+  --frontend "$FRONTEND" --adresse-site "$ADRESSE_SITE"
 ok "publication locale de $version en $(( $(date +%s) - debut )) s : $D ; fichier des versions $SORTIE/versions.json ; rien n'a été publié (D-034)"

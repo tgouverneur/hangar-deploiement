@@ -127,6 +127,7 @@ jobs:
           publication/site.sh "${{ steps.version.outputs.version }}" --sortie "$RUNNER_TEMP/site"
           --publication "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
           --versions "$RUNNER_TEMP/versions.json" --site "$GITHUB_WORKSPACE/hangar-site"
+          --frontend "$GITHUB_WORKSPACE/hangar-frontend" --adresse-site "$SITE_URL"
 
       - name: Publishing disabled
         if: env.HANGAR_PUBLIER != 'oui'

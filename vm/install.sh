@@ -1023,11 +1023,11 @@ do_install() {
   systemctl enable hangar.service hangar-update.path >> "$LOG_FILE" 2>&1
 
   step "Starting Hangar (this can take a few minutes)"
-  compose up -d >> "$LOG_FILE" 2>&1 || die 1 "Hangar could not be started. See: journalctl -u hangar"
+  compose up -d >> "$LOG_FILE" 2>&1 || die 1 "Hangar could not be started. See: $LOG_FILE"
   systemctl start hangar.service >> "$LOG_FILE" 2>&1 &
   systemctl start hangar-update.path >> "$LOG_FILE" 2>&1
   if ! wait_healthy "$HEALTH_TIMEOUT"; then
-    die 1 "Hangar did not become healthy in $HEALTH_TIMEOUT s. See: journalctl -u hangar"
+    die 1 "Hangar did not become healthy in $HEALTH_TIMEOUT s. See the server log: sudo docker compose -p $PROJECT logs backend"
   fi
   wait || true
   local token; token=$(read_setup_token)
@@ -1045,7 +1045,7 @@ do_install() {
   elif ((found)); then
     say "Setup was already completed."
   else
-    say "The setup token is in the server log: docker compose -p $PROJECT logs backend | grep 'setup token'"
+    say "The setup token is in the server log: sudo docker compose -p $PROJECT logs backend | grep -i 'setup token'"
   fi
   say "Check: sudo $OPT/bin/install.sh status"
   done_ok

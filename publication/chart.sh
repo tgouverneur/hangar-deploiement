@@ -32,7 +32,8 @@ fi
 # s'il est là, c'est lui qui fait l'étape, cette enveloppe ne fait qu'écrire chart.json pour le fichier des versions.
 if [[ -x "$DEPLOIEMENT/outils/publication-chart.sh" ]]; then
   garde_publication "$REGISTRE"
-  "$DEPLOIEMENT/outils/publication-chart.sh" "$version" --registre "oci://$REGISTRE/charts" --sortie "$SORTIE"
+  opts=(); [[ -n "$CA" ]] && opts+=(--ca-file "$CA")
+  "$DEPLOIEMENT/outils/publication-chart.sh" "$version" --registre "oci://$REGISTRE/charts" --sortie "$SORTIE" "${opts[@]}"
   printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "$REGISTRE" "$version" > "$SORTIE/chart.json"
   ok "chart hangar $version (outils/publication-chart.sh)"
   exit 0
