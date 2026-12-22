@@ -3,6 +3,7 @@
 # que le workflow (publication/*.sh), contre un registre local et un dossier de sortie ; rien n'est publié (D-034).
 #
 #   outils/publication-locale.sh <X.Y.Z> [--backend d] [--frontend d] [--site d] [--sortie d] [--minimum-from X.Y.Z]
+#                                [--adresse-site https://10.0.2.2:5443]   (adresse du site vue des clients ; défaut 127.0.0.1)
 #   outils/publication-locale.sh servir   [--sortie d]     sert le site construit en HTTPS sur 127.0.0.1:5443
 #   outils/publication-locale.sh arreter  [--sortie d]     arrête le registre et le site locaux (les fichiers restent)
 #
@@ -21,7 +22,7 @@ REGISTRE_PORT=5000
 SITE_PORT=5443
 SORTIE="$HANGAR_RACINE/.publication"
 BACKEND="$HANGAR_RACINE/hangar-backend"; FRONTEND="$HANGAR_RACINE/hangar-frontend"; SITE="$HANGAR_RACINE/hangar-site"
-MINIMUM=""
+MINIMUM=""; ADRESSE_SITE=""
 
 action="${1:-}"; shift || true
 while (($#)); do
@@ -31,13 +32,17 @@ while (($#)); do
     --site) SITE="$2"; shift ;;
     --sortie) SORTIE="$2"; shift ;;
     --minimum-from) MINIMUM="$2"; shift ;;
+    --adresse-site) ADRESSE_SITE="$2"; shift ;;
     *) echec "option inconnue : $1" ;;
   esac
   shift
 done
 mkdir -p "$SORTIE"; SORTIE="$(cd "$SORTIE" && pwd)"
 TLS="$SORTIE/tls"
-ADRESSE_SITE="https://127.0.0.1:$SITE_PORT"
+# Adresse du site écrite dans le fichier des versions et l'installeur : celle que verront les clients (une VM qemu voit
+# l'hôte à 10.0.2.2). Le site est toujours servi sur 127.0.0.1:5443 ; le certificat d'essai couvre les deux adresses.
+ADRESSE_SITE="${ADRESSE_SITE:-https://127.0.0.1:$SITE_PORT}"
+LOCAL_SITE="https://127.0.0.1:$SITE_PORT"
 
 certificats() {
   [[ -f "$TLS/serveur.pem" ]] && return 0
@@ -83,8 +88,8 @@ server {
 EOF
   docker run -d --name hangar-publication-site -p "127.0.0.1:$SITE_PORT:5443" -v "$SORTIE/site:/site:ro" \
     -v "$TLS:/certs:ro" -v "$TLS/site.conf:/etc/nginx/conf.d/default.conf:ro" "$IMG_NGINX" >/dev/null
-  attendre 30 curl -fsS --cacert "$TLS/ca.pem" -o /dev/null "$ADRESSE_SITE/releases/versions.json" || echec "site local injoignable"
-  ok "site de l'essai : $ADRESSE_SITE/ (fichier des versions : $ADRESSE_SITE/releases/versions.json)"
+  attendre 30 curl -fsS --cacert "$TLS/ca.pem" -o /dev/null "$LOCAL_SITE/releases/versions.json" || echec "site local injoignable"
+  ok "site de l'essai : $LOCAL_SITE/ (fichier des versions : $LOCAL_SITE/releases/versions.json)"
 }
 
 case "$action" in
