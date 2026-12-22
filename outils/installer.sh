@@ -58,12 +58,27 @@ ajouter_port HANGAR_PORT_HTTPS 363 "HTTPS du répartiteur, RG-SOCLE-059"
 # fois pour cette pile (jamais suivi par git : secrets/ dans .gitignore) ; monté en lecture seule dans les serveurs
 # (HANGAR_SECRETS_KEY_FILE). Lisible par l'utilisateur du conteneur (uid différent de celui du poste) : 0644 dans un dossier
 # propre à la pile ; une installation réelle fournit son propre fichier, lisible par Hangar seul.
+# Le fichier appartient à la pile, pas au clone : une pile (volumes gardés) mise à jour depuis un autre clone de
+# hangar-deploiement doit garder les clés qui ont chiffré ses secrets, sinon ils deviennent illisibles. Une copie est
+# gardée hors des dépôts, dans <racine>/.piles/<pile>/keys.json (droits du seul utilisateur) : un clone sans fichier la
+# reprend ; un clone dont le fichier diffère est refusé, rien n'est lancé.
+memo_cles="$HANGAR_RACINE/.piles/$p/keys.json"
 if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
   mkdir -p "$DEPLOIEMENT/secrets"
-  cle() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
-  ( umask 022; printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}, {"id": "k2", "key": "%s"}]}\n' "$(cle)" "$(cle)" \
-      > "$DEPLOIEMENT/secrets/keys.json" )
-  info "secrets/keys.json créé (clés k1 et k2, k1 active)"
+  if [[ -f "$memo_cles" ]]; then
+    ( umask 022; cp "$memo_cles" "$DEPLOIEMENT/secrets/keys.json" )
+    info "secrets/keys.json repris de la pile $p ($memo_cles)"
+  else
+    cle() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
+    ( umask 022; printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}, {"id": "k2", "key": "%s"}]}\n' "$(cle)" "$(cle)" \
+        > "$DEPLOIEMENT/secrets/keys.json" )
+    info "secrets/keys.json créé (clés k1 et k2, k1 active)"
+  fi
+fi
+if [[ ! -f "$memo_cles" ]]; then
+  ( umask 077; mkdir -p "$(dirname "$memo_cles")"; cp "$DEPLOIEMENT/secrets/keys.json" "$memo_cles" )
+elif ! cmp -s "$memo_cles" "$DEPLOIEMENT/secrets/keys.json"; then
+  echec "secrets/keys.json diffère du fichier de clés de la pile $p ($memo_cles) : ses secrets seraient illisibles. Rien n'a été lancé"
 fi
 
 # 2. Dépôts applicatifs

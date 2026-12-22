@@ -31,7 +31,8 @@
 # depuis l'hôte : une preuve y retire un fichier stocké, [Options] aws-sigv4 et user {{s3_cle}}:{{s3_secret}}).
 # Refusé : une fonction livrée sans preuve ; une preuve sans réponse attendue (« HTTP <code> ») ou sans [Asserts] ;
 # une preuve d'écran sans expect( ; une preuve dont une assertion échoue. Identifiants : HANGAR_DEMO_UTILISATEUR / HANGAR_DEMO_MOT_DE_PASSE (.env),
-# passés en secret (masqués dans les journaux).
+# passés en secret (masqués dans les journaux). Preuves d'écran de connexion unique (aide-sso.ts) : HANGAR_SSO_MOT_DE_PASSE
+# (HANGAR_DEMO_SSO_MOT_DE_PASSE de .env, utilisateurs fictifs du Keycloak de la pile).
 # D-028 : une fonction observable seulement en tuant une instance (reprise d'une tâche, bascule) a pour preuve un fichier
 # <preuves>/<F-…>/x002 qui nomme un scénario de <preuves>/exigences/X-002/ joué depuis l'hôte, par le répartiteur
 # (python3 <scénario> <base> <mot de passe administrateur> <projet>, ex. reprise.py) : joué en dernier, seul, après les
@@ -204,6 +205,7 @@ if ((${#ecrans[@]} + ${#ecrans_seuls[@]})); then
     docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e "BASE_URL=$BASE" \
       -e "HANGAR_PORT_DOCKER_DEBUT=$debut_docker" -e "HANGAR_WEBHOOKS=$webhooks" \
       -e "HANGAR_UTILISATEUR=$(valeur_env HANGAR_DEMO_UTILISATEUR)" -e "HANGAR_MOT_DE_PASSE=$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
+      -e "HANGAR_SSO_MOT_DE_PASSE=$(valeur_env HANGAR_DEMO_SSO_MOT_DE_PASSE)" \
       -v "$PREUVES:/p" -v "$RAPPORTS:/r" -w /p "$IMG_PLAYWRIGHT" sh -c "$script" >&2 || true
     while read -r r nom; do
       if [[ "$r" == ok ]]; then ok "$nom"; else defauts+=("$nom : rejouée, en échec"); fi

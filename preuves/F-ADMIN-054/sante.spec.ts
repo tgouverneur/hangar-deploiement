@@ -9,7 +9,8 @@ test('Santé : clé de chiffrement des secrets', async () => {
   expect(r).toHaveLength(2);
   for (const c of r) {
     expect(c.healthy).toBe(true);
-    expect(c.message).toMatch(/^Secrets are encrypted with key [0-9a-f]{6,}\.$/);
+    // Identifiant de la clé active : celui du fichier de clés (k1 dans la pile, RG-SECURITE-122), ou l'empreinte d'une clé seule.
+    expect(c.message).toMatch(/^Secrets are encrypted with key [A-Za-z0-9._-]+\.$/);
   }
   expect(r[0].message).toBe(r[1].message);
   await ctx.dispose();

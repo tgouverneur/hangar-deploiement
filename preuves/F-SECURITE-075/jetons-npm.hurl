@@ -1,6 +1,12 @@
 # F-SECURITE-075, F-SECURITE-076 (RG-SECURITE-078, RG-SECURITE-079) : la clé rendue par « npm login » est du domaine npm.
 # Elle authentifie sur un dépôt npm tant que le royaume « npm tokens » (npm-token) est en usage ; jamais sur l'API ;
 # royaume retiré : refusée (401), Basic toujours accepté ; royaume remis : acceptée de nouveau.
+# Jeton anti-CSRF : le cookie XSRF-TOKEN n'est posé qu'une fois par visiteur (pas à chaque connexion) : lu au début.
+GET {{base}}/api/v1/session
+HTTP 200
+[Captures]
+xsrf: cookie "XSRF-TOKEN"
+
 PUT {{base}}/repository/npm-hosted-ex/-/user/org.couchdb.user:{{utilisateur}}
 {"_id": "org.couchdb.user:{{utilisateur}}", "name": "{{utilisateur}}", "password": "{{mot_de_passe}}", "type": "user", "roles": []}
 HTTP 201
@@ -20,8 +26,6 @@ HTTP 401
 POST {{base}}/api/v1/session
 {"username": "{{utilisateur}}", "password": "{{mot_de_passe}}"}
 HTTP 200
-[Captures]
-xsrf: cookie "XSRF-TOKEN"
 
 GET {{base}}/api/v1/security/realms
 HTTP 200
