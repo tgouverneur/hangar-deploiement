@@ -6,9 +6,12 @@
 #   outils/isolement.sh --dynamique --avec-registres   + vérifie qu'un registre autorisé passe par la sortie
 #
 # Statique : chaque adresse (URL, hôte JDBC/LDAP/SMTP…) des fichiers de configuration doit être interne (service de la
-# pile, localhost) ; sortie/autorises.txt ne contient que des registres de la liste de référence D-003.
+# pile, localhost) ; sortie/autorises.txt ne contient que des registres de la liste de référence D-003 ; les services
+# d'essai joignables par l'application seule (serveur-tls, Q-COQUILLE-009) ne sont branchés que sur « interne » et ne
+# publient aucun port.
 # Dynamique : depuis un conteneur jetable sur le réseau « interne » (celui des serveurs), une connexion directe vers
-# l'extérieur doit échouer, et le mandataire « sortie » doit refuser une destination non autorisée.
+# l'extérieur doit échouer, et le mandataire « sortie » doit refuser une destination non autorisée ; depuis le serveur TLS
+# d'essai lui-même, aucune connexion vers l'extérieur.
 # Options : --env <fichier> (au lieu de .env / .env.example), --fichier <f> (fichier de configuration en plus),
 #           --reseau <nom> (réseau du conteneur d'essai ; défaut <projet>_interne).
 # Code 0 : isolé ; 1 : une adresse ou une connexion fautive (fichier, ligne et hôte affichés ; jamais de secret).
@@ -60,7 +63,7 @@ while IFS= read -r s; do internes+=("$s"); done < <(sed -n 's/^  \([a-z0-9-]*\):
 while IFS= read -r s; do internes+=("$s"); done < <(sed -n 's/^ *upstream \([a-z0-9_-]*\) *{.*/\1/p' "$DEPLOIEMENT"/repartiteur/*.conf)
 
 [[ -n "$ENVF" ]] || { ENVF="$DEPLOIEMENT/.env"; [[ -f "$ENVF" ]] || ENVF="$DEPLOIEMENT/.env.example"; }
-fichiers=("$DEPLOIEMENT/docker-compose.yml" "$ENVF" "$DEPLOIEMENT"/repartiteur/*.conf)
+fichiers=("$DEPLOIEMENT/docker-compose.yml" "$ENVF" "$DEPLOIEMENT"/repartiteur/*.conf "$DEPLOIEMENT"/serveur-tls/*.conf)
 backend="$(cd "$DEPLOIEMENT" && cd "$(valeur_env HANGAR_BACKEND_DIR ../hangar-backend)" 2>/dev/null && pwd || true)"
 if [[ -n "$backend" && -d "$backend/src/main/resources" ]]; then
   while IFS= read -r f; do fichiers+=("$f"); done < <(find "$backend/src/main/resources" -maxdepth 2 -type f \
@@ -98,8 +101,32 @@ for f in "${fichiers[@]}"; do
   done < "$f"
 done
 
+# --- 2 bis. Services d'essai joignables par l'application seule (Q-COQUILLE-009, comme D-027) -------------------------
+# Branchés sur le seul réseau « interne » (sans route vers l'extérieur), sans aucun port publié sur l'hôte.
+SEULS_INTERNES=(serveur-tls)
+if config="$(compose config --format json 2>/dev/null)"; then
+  while IFS= read -r l; do [[ -n "$l" ]] && faute "$l"; done < <(python3 -I -c '
+import json, sys
+services = json.load(sys.stdin).get("services", {})
+for nom in sys.argv[1:]:
+    s = services.get(nom)
+    if s is None:
+        print(f"docker-compose.yml : service d’essai « {nom} » absent (Q-COQUILLE-009)"); continue
+    if s.get("ports"):
+        print(f"docker-compose.yml : « {nom} » publie un port sur l’hôte (joignable par l’application seule)")
+    reseaux = sorted((s.get("networks") or {}).keys())
+    if reseaux != ["interne"]:
+        print(f"docker-compose.yml : « {nom} » branché sur {reseaux} (seul « interne » permis : aucune sortie)")
+    mode = s.get("network_mode")
+    if mode:
+        print(f"docker-compose.yml : « {nom} » a network_mode={mode} (seul le réseau « interne » permis)")
+' "${SEULS_INTERNES[@]}" <<<"$config")
+else
+  faute "docker compose config illisible : services d'essai non contrôlables"
+fi
+
 if ((fautes)); then echec "$fautes adresse(s) non interne(s) ou hors D-003 : configuration refusée"; fi
-ok "configuration : toutes les adresses sont internes ; sortie limitée à D-003 ($(grep -cvE '^\s*(#|$)' "$autorises") destinations)"
+ok "configuration : toutes les adresses sont internes ; sortie limitée à D-003 ($(grep -cvE '^\s*(#|$)' "$autorises") destinations) ; ${SEULS_INTERNES[*]} sur « interne » seul, sans port publié"
 
 # --- 3. Essais de connexion réels ----------------------------------------------------------------------------------------
 ((DYNAMIQUE)) || exit 0
@@ -135,6 +162,17 @@ if sonde "nc -z -w 3 sortie 3128"; then
 else
   faute "sortie : mandataire sortie:3128 injoignable depuis $RESEAU"
 fi
+
+# Le serveur TLS d'essai (Q-COQUILLE-009) n'a aucune sortie : essai depuis le conteneur lui-même (curl de son image).
+for s in "${SEULS_INTERNES[@]}"; do
+  c="$(compose ps -q "$s" 2>/dev/null | head -1)"
+  if [[ -z "$c" ]]; then faute "$s : conteneur absent de la pile $p"; continue; fi
+  for cible in https://1.1.1.1/ http://example.com/; do
+    if docker exec "$c" curl -sS -o /dev/null -m 4 "$cible" >/dev/null 2>&1; then
+      faute "$s : connexion vers $cible RÉUSSIE (doit échouer)"
+    else ok "$s : connexion vers $cible refusée"; fi
+  done
+done
 
 if ((fautes)); then echec "$fautes essai(s) de connexion en défaut : la pile n'est pas isolée"; fi
 ok "essais de connexion : isolé"

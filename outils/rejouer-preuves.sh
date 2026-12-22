@@ -37,6 +37,11 @@
 # <preuves>/<F-…>/x002 qui nomme un scénario de <preuves>/exigences/X-002/ joué depuis l'hôte, par le répartiteur
 # (python3 <scénario> <base> <mot de passe administrateur> <projet>, ex. reprise.py) : joué en dernier, seul, après les
 # preuves d'écran, puis les deux instances doivent répondre de nouveau (120 s). Refusé : un nom hors de ce dossier.
+# Même modèle (Q-TRAITEMENTS-007) pour une fonction qu'aucune opération ne déclenche (file des tâches de mise à niveau,
+# remplie par une migration seulement) : un fichier <preuves>/<F-…>/scenario nomme <dossier>/<nom>.py, scénario de
+# <preuves>/exigences/<dossier>/ (ex. Q-TRAITEMENTS-007/file-mise-a-niveau.py) qui prépare la pile (entrée déposée en base)
+# puis observe par l'API ; joué comme les scénarios X-002 : depuis l'hôte, en dernier, un à la fois, mêmes arguments, puis les
+# deux instances doivent répondre. Refusé : un nom hors de <preuves>/exigences/ ou un scénario absent.
 # Code 0 : toutes les preuves passent ; 1 : la liste des preuves en défaut.
 . "$(dirname "$0")/lib.sh"
 
@@ -113,9 +118,17 @@ for f in "${fonctions[@]}"; do
   shopt -s nullglob; ph=("$PREUVES/$f"/*.hurl); pe=("$PREUVES/$f"/*.spec.ts); shopt -u nullglob
   if [[ -f "$PREUVES/$f/x002" ]]; then
     sc="$(tr -d '[:space:]' < "$PREUVES/$f/x002")"
-    if [[ "$sc" =~ ^[a-z0-9-]+\.py$ && -f "$PREUVES/exigences/X-002/$sc" ]]; then scenarios+=("$f/$sc")
+    if [[ "$sc" =~ ^[a-z0-9-]+\.py$ && -f "$PREUVES/exigences/X-002/$sc" ]]; then scenarios+=("$f|x002|X-002/$sc")
     else defauts+=("$f/x002 : scénario « $sc » absent de $PREUVES/exigences/X-002 (D-028)"); fi
-  elif ((${#ph[@]} + ${#pe[@]} == 0)); then defauts+=("$f : aucune preuve ($PREUVES/$f/*.hurl ou *.spec.ts)"); continue; fi
+  fi
+  if [[ -f "$PREUVES/$f/scenario" ]]; then
+    sc="$(tr -d '[:space:]' < "$PREUVES/$f/scenario")"
+    if [[ "$sc" =~ ^[A-Z0-9][A-Z0-9-]*/[a-z0-9-]+\.py$ && -f "$PREUVES/exigences/$sc" ]]; then scenarios+=("$f|scenario|$sc")
+    else defauts+=("$f/scenario : « $sc » n'est pas un scénario de $PREUVES/exigences/<dossier>/<nom>.py (Q-TRAITEMENTS-007)"); fi
+  fi
+  if [[ ! -f "$PREUVES/$f/x002" && ! -f "$PREUVES/$f/scenario" ]] && ((${#ph[@]} + ${#pe[@]} == 0)); then
+    defauts+=("$f : aucune preuve ($PREUVES/$f/*.hurl, *.spec.ts, x002 ou scenario)"); continue
+  fi
   for p in "${pe[@]}"; do
     nom="$f/$(basename "$p")"
     if ! grep -q 'expect(' "$p"; then defauts+=("$nom : preuve d'écran sans expect( (résultat non vérifié)"); continue; fi
@@ -214,18 +227,19 @@ if ((${#ecrans[@]} + ${#ecrans_seuls[@]})); then
   fi
 fi
 
-# 4. Scénarios D-028 (une instance tuée) : en dernier, un à la fois ; les deux instances doivent revenir ensuite.
+# 4. Scénarios (D-028 : une instance tuée ; Q-TRAITEMENTS-007 : entrée déposée en base) : en dernier, un à la fois ; les deux
+#    instances doivent répondre ensuite.
 for sc in "${scenarios[@]}"; do
-  f="${sc%%/*}"; nom="${sc#*/}"
-  info "$f : scénario X-002 $nom (D-028, une instance tuée)"
-  if python3 -I "$PREUVES/exigences/X-002/$nom" "$BASE" "$(valeur_env HANGAR_ADMIN_PASSWORD)" "$(projet)" >&2; then
-    ok "$f/x002 ($nom)"
+  IFS='|' read -r f marque nom <<<"$sc"
+  info "$f : scénario $nom ($marque)"
+  if python3 -I "$PREUVES/exigences/$nom" "$BASE" "$(valeur_env HANGAR_ADMIN_PASSWORD)" "$(projet)" >&2; then
+    ok "$f/$marque ($nom)"
   else
-    defauts+=("$f/x002 ($nom) : rejoué, en échec")
+    defauts+=("$f/$marque ($nom) : rejoué, en échec")
   fi
   for b in backend-1 backend-2; do
     attendre 120 docker exec "$(projet)-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" \
-      || defauts+=("$f/x002 : $b ne revient pas après le scénario")
+      || defauts+=("$f/$marque : $b ne revient pas après le scénario")
   done
 done
 
