@@ -31,7 +31,7 @@ POST {{base}}/api/v1/support-zips/now
 Content-Type: application/json
 [BasicAuth]
 {{v}}: mot-de-passe-de-preuve
-{"systemInformation": false, "threadDump": false, "configuration": false, "security": false, "logs": false, "taskLogs": false, "replicationLogs": false, "auditLogs": false, "metrics": false, "jmx": false, "archivedLogsDays": 1}
+{"systemInformation": false, "threadDump": false, "configuration": false, "security": false, "logs": false, "taskLogs": false, "auditLogs": false, "metrics": false, "jmx": false, "archivedLogsDays": 1}
 HTTP 403
 [Asserts]
 header "Content-Type" not contains "zip"

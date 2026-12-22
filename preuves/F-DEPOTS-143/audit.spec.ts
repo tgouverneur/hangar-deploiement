@@ -1,3 +1,4 @@
+// preuve: seule (réglage global « Outbound HTTP », comme F-DEPOTS-098 et F-DEPOTS-144 : en parallèle, une preuve relisait l'état changé par une autre et le remettait ; mandataire proxy.example.org laissé en place, preuves des proxys en échec ensuite)
 // F-DEPOTS-143 : audit du client HTTP sortant : une modification des réglages est inscrite, sans mot de passe en clair.
 import { api, expect, test, unique } from '../aide-ecrans';
 import { audit, depot, rawHosted, supprimer } from '../aide-depots';
