@@ -120,7 +120,9 @@ try:
     lus = [req('GET', f'/api/v1/tasks/{tid}')[1] for _ in range(4)]
     verifie(all((x.get('lastRun') or {}).get('outcome') == resultat and x.get('state') == 'scheduled' for x in lus),
             'même état lu 4 fois de suite (les deux instances) pendant le gel')
-    verifie(req('GET', '/api/v1/status/writable')[0] == 503, 'toujours gelée (écriture refusée)')
+    # Le gel est vu par toutes les instances en 5 s au plus (D-009) : lu après ce délai.
+    time.sleep(max(0.0, gele + 5.5 - time.time()))
+    verifie(all(req('GET', '/api/v1/status/writable')[0] == 503 for _ in range(2)), 'toujours gelée (écriture refusée, deux lectures)')
     # Au-delà du délai de battement (30 s) : rien ne la marque « interrupted » pendant le gel.
     time.sleep(35)
     t = req('GET', f'/api/v1/tasks/{tid}')[1]
