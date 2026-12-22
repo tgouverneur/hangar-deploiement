@@ -28,6 +28,15 @@ if [[ ! -f "$CHART/Chart.yaml" ]]; then
   info "chart/hangar absent de ce dépôt (lot Helm) : étape sautée"
   exit 0
 fi
+# Le lot Helm livre son propre script d'empaquetage et d'envoi (outils/publication-chart.sh : lint, somme, garde D-034) :
+# s'il est là, c'est lui qui fait l'étape, cette enveloppe ne fait qu'écrire chart.json pour le fichier des versions.
+if [[ -x "$DEPLOIEMENT/outils/publication-chart.sh" ]]; then
+  garde_publication "$REGISTRE"
+  "$DEPLOIEMENT/outils/publication-chart.sh" "$version" --registre "oci://$REGISTRE/charts" --sortie "$SORTIE"
+  printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "$REGISTRE" "$version" > "$SORTIE/chart.json"
+  ok "chart hangar $version (outils/publication-chart.sh)"
+  exit 0
+fi
 HELM="$(command -v helm || echo "$HANGAR_RACINE/.outils/bin/helm")"
 [[ -x "$HELM" ]] || echec "helm introuvable (PATH ou $HANGAR_RACINE/.outils/bin/helm)"
 garde_publication "$REGISTRE"

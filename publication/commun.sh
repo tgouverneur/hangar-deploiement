@@ -18,10 +18,10 @@ registre_local() {
   [[ "$hote" == 127.* || "$hote" == localhost ]]
 }
 
-# D-034 : rien n'est publié vers l'extérieur sans le feu vert du commanditaire (HANGAR_PUBLIER=1). Une étape qui
+# D-034 : rien n'est publié vers l'extérieur sans le feu vert du commanditaire (HANGAR_PUBLIER=oui, comme outils/publication-chart.sh du lot Helm). Une étape qui
 # publierait s'arrête ici, sans erreur : « Publishing is disabled (D-034). ».
 garde_publication() { # <destination>
-  if ! registre_local "$1" && [[ "${HANGAR_PUBLIER:-}" != "1" ]]; then
+  if ! registre_local "$1" && [[ "${HANGAR_PUBLIER:-}" != "oui" ]]; then
     printf 'Publishing is disabled (D-034). Nothing was sent to %s.\n' "$1"
     exit 0
   fi

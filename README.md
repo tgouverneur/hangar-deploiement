@@ -93,7 +93,7 @@ l'état revient dans `update/status.json` (contrat `admin.yaml`, `UpdateRequestF
 ## Publier une version (`publication/`, X-016, D-034 : rien n'est publié)
 
 Les étapes sont des scripts appelés à l'identique par le workflow GitHub Actions (`.github/workflows/release.yml`, écrit,
-inactif tant que la variable `HANGAR_PUBLIER` ne vaut pas 1) et par l'essai local :
+inactif tant que la variable `HANGAR_PUBLIER` ne vaut pas `oui`) et par l'essai local :
 
 | Étape | Script | Produit |
 |---|---|---|

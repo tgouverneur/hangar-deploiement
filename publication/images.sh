@@ -7,7 +7,7 @@
 #
 # Sortie : <dossier>/images.json : {"backend": {"reference": "<registre>/hangar/hangar-backend:<v>", "digest": "sha256:…"}, …}
 # --plateformes local (défaut de l'essai) : l'architecture du poste, docker build ; une liste : docker buildx, image multi-
-# architecture (la CI : linux/amd64,linux/arm64). Registre hors boucle locale sans HANGAR_PUBLIER=1 : rien n'est poussé (D-034).
+# architecture (la CI : linux/amd64,linux/arm64). Registre hors boucle locale sans HANGAR_PUBLIER=oui : rien n'est poussé (D-034).
 . "$(dirname "$0")/commun.sh"
 
 version="${1:-}"; shift || true

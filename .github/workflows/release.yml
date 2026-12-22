@@ -1,6 +1,6 @@
 # Publication d'une version de Hangar (X-016, RG-INSTALLATION-033). Écrit pour GitHub Actions ; PAS ENCORE PUBLIÉ (D-034) :
 # ce dépôt n'est pas sur GitHub, et même là, chaque étape qui enverrait quelque chose à l'extérieur s'arrête sur
-# « Publishing is disabled (D-034). » tant que la variable de dépôt HANGAR_PUBLIER ne vaut pas 1 (feu vert du commanditaire).
+# « Publishing is disabled (D-034). » tant que la variable de dépôt HANGAR_PUBLIER ne vaut pas « oui » (feu vert du commanditaire).
 # Les étapes sont les scripts de publication/, joués à l'identique par l'essai local : outils/publication-locale.sh <X.Y.Z>.
 #
 # Déclenché par une étiquette vX.Y.Z de ce dépôt ; hangar-backend, hangar-frontend et hangar-site sont pris à la même
@@ -63,7 +63,7 @@ jobs:
           version: v3.18.4
 
       - name: Registry login
-        if: env.HANGAR_PUBLIER == '1'
+        if: env.HANGAR_PUBLIER == 'oui'
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Images (amd64, arm64)
@@ -93,7 +93,7 @@ jobs:
           --versions-url "$SITE_URL/releases/versions.json"
 
       - name: Versions file
-        if: env.HANGAR_PUBLIER == '1'
+        if: env.HANGAR_PUBLIER == 'oui'
         working-directory: hangar-deploiement
         env:
           HANGAR_RACINE: ${{ github.workspace }}
@@ -119,7 +119,7 @@ jobs:
           publication/fichier-versions.sh ajouter "${args[@]}"
 
       - name: Site
-        if: env.HANGAR_PUBLIER == '1'
+        if: env.HANGAR_PUBLIER == 'oui'
         working-directory: hangar-deploiement
         env:
           HANGAR_RACINE: ${{ github.workspace }}
@@ -129,17 +129,17 @@ jobs:
           --versions "$RUNNER_TEMP/versions.json" --site "$GITHUB_WORKSPACE/hangar-site"
 
       - name: Publishing disabled
-        if: env.HANGAR_PUBLIER != '1'
+        if: env.HANGAR_PUBLIER != 'oui'
         run: echo "Publishing is disabled (D-034)."
 
       - uses: actions/upload-pages-artifact@v3
-        if: env.HANGAR_PUBLIER == '1'
+        if: env.HANGAR_PUBLIER == 'oui'
         with:
           path: ${{ runner.temp }}/site
 
   pages:
     needs: release
-    if: vars.HANGAR_PUBLIER == '1'
+    if: vars.HANGAR_PUBLIER == 'oui'
     runs-on: ubuntu-24.04
     permissions:
       pages: write
