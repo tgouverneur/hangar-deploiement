@@ -24,6 +24,26 @@ POLITIQUE = '[0-9]{2}'
 MESSAGE = 'Include two digits in a row.'
 
 
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument.
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = pathlib.Path(__file__).resolve().parents[3]
+        for f in (racine / '.env', racine / '.env.example'):
+            if f.is_file():
+                for ligne in f.read_text(encoding='utf-8').splitlines():
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
+
 def hote(base, mdp, projet):
     depl = pathlib.Path(__file__).resolve().parents[3]
     env_fichier = depl / '.env' if (depl / '.env').is_file() else depl / '.env.example'
@@ -54,8 +74,9 @@ def hote(base, mdp, projet):
             print('ECHEC backend-2 ne démarre pas avec la politique')
             return 1
         print('OK    backend-2 relancé avec une politique de mot de passe')
-        env = dict(os.environ, HANGAR_P83_ADMIN=mdp)
-        r = subprocess.run(['docker', 'run', '--rm', '--network', f'{projet}_interne', '-e', 'HANGAR_P83_ADMIN',
+        nom, secret = compte_admin(mdp)
+        env = dict(os.environ, HANGAR_P83_ADMIN=secret, HANGAR_P83_COMPTE=nom)
+        r = subprocess.run(['docker', 'run', '--rm', '--network', f'{projet}_interne', '-e', 'HANGAR_P83_ADMIN', '-e', 'HANGAR_P83_COMPTE',
                             '-v', f'{pathlib.Path(__file__).resolve().parent}:/x:ro', IMAGE, 'python', '-u', '-I',
                             '/x/politique.py', '--interne'], env=env)
         code = r.returncode
@@ -75,7 +96,8 @@ if sys.argv[1:] != ['--interne']:
 
 API = {1: 'http://backend-1:8080/api/v1', 2: 'http://backend-2:8080/api/v1'}
 P = os.environ['HANGAR_P83_ADMIN']
-ADMIN = 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode()
+COMPTE = os.environ.get('HANGAR_P83_COMPTE') or 'admin'
+ADMIN = 'Basic ' + base64.b64encode(f'{COMPTE}:{P}'.encode()).decode()
 ok = ko = 0
 
 
@@ -120,11 +142,11 @@ try:
     verif('backend-2, création, « court » refusé', (c, erreur(js)), (400, ('password', 'securite.password.policy', MESSAGE)))
     verif('backend-2, création, « abc12xyz » accepté (une partie suffit)', api(2, 'POST', '/security/local-users', utilisateur(u2, 'abc12xyz'))[0], 201)
 
-    c, js = api(2, 'POST', '/ui/password-confirmations', {'username': 'admin', 'password': P})
+    c, js = api(2, 'POST', '/ui/password-confirmations', {'username': COMPTE, 'password': P})
     verif('ticket de reconfirmation', c, 201)
     c, js = api(2, 'PUT', f'/security/local-users/{u2}/password', {'password': 'a1b2c3', 'ticket': js.get('ticket')})
     verif('backend-2, changement vers « a1b2c3 » refusé', (c, erreur(js)), (400, ('password', 'securite.password.policy', MESSAGE)))
-    c, js = api(2, 'POST', '/ui/password-confirmations', {'username': 'admin', 'password': P})
+    c, js = api(2, 'POST', '/ui/password-confirmations', {'username': COMPTE, 'password': P})
     c, js = api(2, 'PUT', f'/security/local-users/{u2}/password', {'password': 'x99y', 'ticket': js.get('ticket')})
     verif('backend-2, changement vers « x99y » accepté', c, 204)
 

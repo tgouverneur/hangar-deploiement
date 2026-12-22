@@ -8,6 +8,8 @@ interne de la pile) **sans fichier de clés**, sur une base vide (hangar_c87, da
 données vide (<projet>_c87). Tout est retiré à la fin, quoi qu'il arrive.
 
 python3 cle-creee.py <base> <mot de passe admin> <projet>, depuis l'hôte, dans le dépôt hangar-deploiement de la pile.
+Depuis X-014 (RG-SECURITE-151), la base neuve n'a plus de compte « admin » : le setup initial y est d'abord passé, avec le
+jeton de la pile, et crée l'administrateur c87.admin, dont le mot de passe est tiré par le scénario.
 - les deux serveurs démarrent en même temps sans clé : une seule clé est créée, <données>/secrets.key, droits 600, au
   propriétaire du processus serveur ; aucun autre fichier de clé (l'ancien keys/storage-secrets.key de STOCKAGE n'existe
   plus) ; les deux serveurs voient le même fichier ;
@@ -114,10 +116,16 @@ def hote(_base, mdp, projet):
         e1 = empreinte(noms[0])
         verif('même clé pour les deux serveurs (empreintes comparées, non affichées)', e1 == empreinte(noms[1]) and bool(e1), True)
 
+        # Base neuve : le setup initial est à passer (X-014, D-032), avec le jeton de la pile (HANGAR_SETUP_TOKEN, copié de
+        # l'environnement de backend-1) ; il crée l'administrateur c87.admin (mot de passe tiré ici, jamais affiché).
+        jeton = next((l.split('=', 1)[1] for l in garde if l.startswith('HANGAR_SETUP_TOKEN=')), '')
+        secret_admin = 'c87-' + base64.b16encode(os.urandom(8)).decode().lower() + '7'
+
         def interne(phase):
-            envi = dict(os.environ, HANGAR_C87_ADMIN=mdp, HANGAR_C87_LDAP=valeur_env('HANGAR_LDAP_LECTURE_MOT_DE_PASSE'))
+            envi = dict(os.environ, HANGAR_C87_ADMIN=secret_admin, HANGAR_C87_JETON=jeton,
+                        HANGAR_C87_LDAP=valeur_env('HANGAR_LDAP_LECTURE_MOT_DE_PASSE'))
             r = subprocess.run(['docker', 'run', '--rm', '--network', f'{projet}_interne', '-e', 'HANGAR_C87_ADMIN', '-e',
-                                'HANGAR_C87_LDAP', '-v', f'{pathlib.Path(__file__).resolve().parent}:/x:ro', IMAGE_PY, 'python',
+                                'HANGAR_C87_JETON', '-e', 'HANGAR_C87_LDAP', '-v', f'{pathlib.Path(__file__).resolve().parent}:/x:ro', IMAGE_PY, 'python',
                                 '-u', '-I', '/x/cle-creee.py', '--interne', phase], env=envi)
             return r.returncode
 
@@ -149,7 +157,61 @@ if len(sys.argv) != 3 or sys.argv[1] != '--interne' or sys.argv[2] not in ('avan
 
 # ---- dans le réseau interne -------------------------------------------------------------------------------------------
 API = {1: 'http://c87-1:8080/api/v1', 2: 'http://c87-2:8080/api/v1'}
-ADMIN = 'Basic ' + base64.b64encode(f"admin:{os.environ['HANGAR_C87_ADMIN']}".encode()).decode()
+ADMIN = 'Basic ' + base64.b64encode(f"c87.admin:{os.environ['HANGAR_C87_ADMIN']}".encode()).decode()
+
+
+def passer_setup():
+    """Setup initial de la grappe d'essai (X-014) : comptes locaux, administrateur c87.admin, rien d'autre."""
+    import http.cookiejar
+    pot = http.cookiejar.CookieJar()
+    ouvreur = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(pot))
+
+    def appel(m, path, body=None):
+        h = {'Accept': 'application/json', 'Content-Type': 'application/json'}
+        x = next((c.value for c in pot if c.name == 'XSRF-TOKEN'), None)
+        if x and m != 'GET':
+            h['X-XSRF-TOKEN'] = x
+        r = urllib.request.Request(API[1] + path, data=None if body is None else json.dumps(body).encode(), method=m, headers=h)
+        try:
+            with ouvreur.open(r, timeout=120) as rep:
+                return rep.status, json.loads(rep.read() or b'{}')
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+
+    c, etat = appel('GET', '/setup')
+    if not etat.get('required'):
+        return True
+    c, etat = appel('POST', '/setup/session', {'token': os.environ.get('HANGAR_C87_JETON', '')})
+    if c != 200:
+        return f'session {c}'
+    ids = [e['id'] for e in etat.get('steps') or []]
+    corps = {'public-address': {'publicAddress': 'http://c87.example.org'},
+             'https-certificate': {'mode': 'self-signed', 'certificate': None, 'privateKey': None},
+             'encryption-key': {'confirmed': True},
+             'formats': {'formats': {f: True for f in ('maven2', 'apt', 'raw', 'docker', 'npm', 'pypi', 'helm')}},
+             'storage': {'kind': 'file', 's3': None}, 'default-repositories': {'create': False},
+             'sign-in-sources': {'ldap': None, 'saml': None, 'oidc': None},
+             'passwords-and-sessions': {'minimumLength': 8, 'requireUpperCase': False, 'requireLowerCase': False,
+                                        'requireDigit': False, 'requireOther': False, 'sessionTimeoutMinutes': 30},
+             'administrator-account': {'userId': 'c87.admin', 'firstName': 'C87', 'lastName': 'Essai',
+                                       'email': 'c87.admin@example.org', 'password': os.environ['HANGAR_C87_ADMIN']},
+             'guest-access': {'enabled': False}, 'email': {'sendEmail': False, 'smtp': None},
+             'updates': {'enabled': False, 'url': None}}
+    for i in ids:
+        if i in corps:
+            if i == 'encryption-key':
+                appel('GET', '/setup/steps/encryption-key')
+            c, _ = appel('PUT', f'/setup/steps/{i}', corps[i])
+            if c != 200:
+                return f'étape {i} : {c}'
+    c, _ = appel('POST', '/setup/finish')
+    if c != 200:
+        return f'fin {c}'
+    for _ in range(10):
+        if appel('GET', '/setup')[1].get('required') is False:
+            return True
+        time.sleep(1)
+    return 'setup encore requis'
 LDAP = os.environ['HANGAR_C87_LDAP']
 NOM = 'C87 directory'
 
@@ -191,6 +253,7 @@ def ident():
 
 
 if sys.argv[2] == 'avant':
+    verif('setup initial de la grappe d\'essai passé (X-014), administrateur c87.admin', passer_setup(), True)
     c, js = api(1, 'POST', '/security/ldap/servers', {'connection': dict(CONNEXION, authPassword=LDAP), 'userAndGroup': GROUPES})
     verif('annuaire et son mot de passe enregistrés par c87-1', c, 201)
     sid = js.get('id')
