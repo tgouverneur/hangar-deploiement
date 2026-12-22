@@ -39,7 +39,7 @@ export function lireZip(zip: Buffer): Map<string, Buffer> {
 /** Toutes les cases du support ZIP décochées : chaque preuve coche les siennes. */
 export const RIEN = {
   systemInformation: false, threadDump: false, configuration: false, security: false, logs: false, taskLogs: false,
-  replicationLogs: false, auditLogs: false, metrics: false, jmx: false,
+  auditLogs: false, metrics: false, jmx: false,
 };
 
 /** Le support ZIP de l'instance qui répond (POST /support-zips/now), lu ; et le nom de cette instance. */
