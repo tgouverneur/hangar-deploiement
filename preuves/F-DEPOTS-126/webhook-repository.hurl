@@ -42,6 +42,9 @@ jsonpath "$[?(@.json.repository.name == '{{n}}')].json.nodeId" nth 0 matches "^.
 jsonpath "$[?(@.json.repository.name == '{{n}}')].json.timestamp" nth 0 matches "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?Z$"
 jsonpath "$[?(@.json.repository.name == '{{n}}')].json.initiator" nth 0 startsWith "{{utilisateur}}/"
 jsonpath "$[?(@.json.repository.name == '{{n}}')].entetes['X-Hangar-Webhook-ID']" nth 0 == "rm:global:repository"
+# RG-DEPOTS-098 (« autres services », rattrapage F) : envoyé par le client sortant commun, avec l'agent Hangar (RG-DEPOTS-103).
+jsonpath "$[?(@.json.repository.name == '{{n}}')].entetes['User-Agent']" nth 0 matches "^Hangar/[^ ]+ \\([^;]+; [^;]+; [^;]+; [^)]+\\)"
+jsonpath "$[?(@.json.repository.name == '{{n}}')].entetes['User-Agent']" nth 0 not contains "Java-http-client"
 
 PUT {{base}}/api/v1/repositories/{{n}}
 X-XSRF-TOKEN: {{xsrf}}
