@@ -74,8 +74,9 @@ sc = json.loads(brut)
 
 # 1. Plage fictive
 DOMAINES = re.compile(r"(^|\.)example\.(org|com|net)$")
-# Services internes de la pile (réseau « interne », aucune sortie) : seul le récepteur de webhooks (D-027) est une cible.
-SERVICES_PILE = ("recepteur-webhooks", "keycloak")
+# Services internes de la pile (réseau « interne », aucune sortie) : récepteur de webhooks (D-027), Keycloak, serveur TLS
+# d'essai (Q-COQUILLE-009).
+SERVICES_PILE = ("recepteur-webhooks", "keycloak", "serveur-tls")
 fautes = []
 def parcourir(v, ou):
     if isinstance(v, dict):

@@ -4,7 +4,7 @@
 #   - par défaut, rien n'écoute en HTTPS et HTTP ne porte pas HSTS ;
 #   - activé : HTTPS répond, avec Strict-Transport-Security: max-age=7776000 (sans includeSubDomains) ; HTTP toujours
 #     sans HSTS ; TLS 1.3 accepté ;
-#   - --fips : TLS 1.2 seul (TLS 1.3 refusé), suite ECDHE-RSA-AES256-GCM-SHA384 ou -AES128-GCM-SHA256 ;
+#   - pas de variante FIPS (Q-SOCLE-008, E-SOCLE-015) : --fips est refusé, rien n'est changé ;
 #   - un certificat illisible est refusé sans rien changer ; desactiver : HTTPS ne répond plus.
 # Tout ce qui est lancé est supprimé en sortant.
 set -euo pipefail
@@ -52,25 +52,23 @@ attendu "activé : HSTS aussi sur une erreur du répartiteur" "$(hsts https://re
 attendu "activé : HTTP toujours sans HSTS" "$(hsts http://repartiteur:8080/repartiteur/sante)" ""
 attendu "activé : TLS 1.3 accepté" "$(client -k --tlsv1.3 -o /dev/null -w '%{http_code}' https://repartiteur:8443/repartiteur/sante)" 200
 
-# 3. Variante FIPS.
-bash "$copie/outils/https.sh" activer --fips --nom repartiteur >/dev/null 2>&1 || echec "https.sh activer --fips en échec"
-lancer
-attendu "FIPS : TLS 1.3 refusé" "$(client -k --tlsv1.3 -o /dev/null -w '%{http_code}' https://repartiteur:8443/repartiteur/sante 2>/dev/null || true)" "000"
-attendu "FIPS : TLS 1.2 accepté" "$(client -k --tlsv1.2 --tls-max 1.2 -o /dev/null -w '%{http_code}' https://repartiteur:8443/repartiteur/sante)" 200
-suite="$(docker run --rm --network "$id" --entrypoint sh "$IMG_NGINX" -c \
-  'echo | openssl s_client -connect repartiteur:8443 -tls1_2 2>/dev/null | sed -n "s/^ *Cipher *: //p"' | head -1)"
-case "$suite" in
-  ECDHE-RSA-AES256-GCM-SHA384|ECDHE-RSA-AES128-GCM-SHA256) ok "FIPS : suite $suite" ;;
-  *) erreur "FIPS : suite « $suite » hors des deux permises"; fautes=$((fautes + 1)) ;;
-esac
-attendu "FIPS : suite CBC refusée" "$(client -k --tlsv1.2 --tls-max 1.2 --ciphers ECDHE-RSA-AES128-SHA -o /dev/null -w '%{http_code}' https://repartiteur:8443/repartiteur/sante 2>/dev/null || true)" "000"
+# 3. Pas de variante FIPS (Q-SOCLE-008) : --fips refusé, la configuration en place ne change pas.
+avant="$(sha256sum "$copie/repartiteur/https/ecoute.conf")"
+if bash "$copie/outils/https.sh" activer --fips --nom repartiteur >/dev/null 2>&1; then
+  erreur "--fips accepté (variante FIPS retirée, Q-SOCLE-008)"; fautes=$((fautes + 1))
+else
+  attendu "--fips refusé, rien changé" "$(sha256sum "$copie/repartiteur/https/ecoute.conf")" "$avant"
+fi
+if grep -qi fips "$copie/repartiteur/https/ecoute.conf" || grep -qE -- '--fips\)|FIPS=' "$copie/outils/https.sh"; then
+  erreur "https.sh garde l'option --fips ou ecoute.conf une variante FIPS"; fautes=$((fautes + 1))
+else ok "https.sh sans option --fips, ecoute.conf sans variante FIPS"; fi
 
-# 4. Certificat illisible : refusé, la variante FIPS reste en place.
+# 4. Certificat illisible : refusé, le réglage précédent (TLS 1.2 et 1.3) reste en place.
 printf 'pas un certificat\n' > "$copie/faux.pem"
 if bash "$copie/outils/https.sh" activer --certificat "$copie/faux.pem" --cle "$copie/faux.pem" >/dev/null 2>&1; then
   erreur "certificat illisible accepté"; fautes=$((fautes + 1))
 else
-  attendu "certificat illisible refusé, rien changé" "$(grep -c 'TLSv1.2;' "$copie/repartiteur/https/ecoute.conf")" 1
+  attendu "certificat illisible refusé, rien changé" "$(grep -c 'ssl_protocols TLSv1.2 TLSv1.3;' "$copie/repartiteur/https/ecoute.conf")" 1
 fi
 
 # 5. Désactivé.
@@ -79,4 +77,4 @@ lancer
 attendu "désactivé : rien n'écoute en HTTPS" "$(client -k -o /dev/null -w '%{http_code}' https://repartiteur:8443/repartiteur/sante 2>/dev/null || true)" "000"
 
 ((fautes == 0)) || echec "$fautes contrôle(s) HTTPS en défaut"
-ok "HTTPS au répartiteur : inactif par défaut, HSTS, variante FIPS, refus d'un certificat illisible (RG-SOCLE-057 à 059)"
+ok "HTTPS au répartiteur : inactif par défaut, HSTS, TLS 1.2 et 1.3, sans variante FIPS, refus d'un certificat illisible (RG-SOCLE-057 à 059)"

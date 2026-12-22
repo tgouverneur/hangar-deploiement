@@ -36,6 +36,8 @@ sonde_de() {
     keycloak)   echo "wget -q -T 4 -O /dev/null http://keycloak:9000/health/ready" ;;
     sortie)     echo "nc -z -w 3 sortie 3128" ;;
     recepteur-webhooks) echo "wget -q -T 4 -O /dev/null http://recepteur-webhooks:8080/_sante" ;;
+    # Q-COQUILLE-009 : HTTPS et LDAPS (le certificat lui-même est contrôlé par le contrôle de santé du conteneur).
+    serveur-tls) echo "nc -z -w 3 serveur-tls 443 && nc -z -w 3 serveur-tls 636" ;;
     *)          echo "" ;;
   esac
 }

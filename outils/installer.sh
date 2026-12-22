@@ -61,7 +61,8 @@ ajouter_port HANGAR_PORT_HTTPS 363 "HTTPS du répartiteur, RG-SOCLE-059"
 # Le fichier appartient à la pile, pas au clone : une pile (volumes gardés) mise à jour depuis un autre clone de
 # hangar-deploiement doit garder les clés qui ont chiffré ses secrets, sinon ils deviennent illisibles. Une copie est
 # gardée hors des dépôts, dans <racine>/.piles/<pile>/keys.json (droits du seul utilisateur) : un clone sans fichier la
-# reprend ; un clone dont le fichier diffère est refusé, rien n'est lancé.
+# reprend ; un clone dont le fichier diffère est refusé, rien n'est lancé ; une pile dont la base existe déjà mais dont la
+# copie est introuvable (mauvaise racine) est refusée : aucune clé n'est créée pour elle.
 memo_cles="$HANGAR_RACINE/.piles/$p/keys.json"
 if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
   mkdir -p "$DEPLOIEMENT/secrets"
@@ -69,6 +70,9 @@ if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
     # cp garde les droits de la copie (600) : le fichier repris doit être lisible par l'utilisateur du conteneur (0644).
     ( umask 022; cp "$memo_cles" "$DEPLOIEMENT/secrets/keys.json"; chmod 0644 "$DEPLOIEMENT/secrets/keys.json" )
     info "secrets/keys.json repris de la pile $p ($memo_cles)"
+  elif docker volume inspect "${p}_postgres" >/dev/null 2>&1; then
+    # Pile existante (sa base est gardée) sans son fichier de clés : de nouvelles clés rendraient ses secrets illisibles.
+    echec "pile $p existante (volume ${p}_postgres) sans son fichier de clés ($memo_cles ; HANGAR_RACINE=$HANGAR_RACINE ?) : aucune clé créée. Rien n'a été lancé"
   else
     cle() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
     ( umask 022; printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}, {"id": "k2", "key": "%s"}]}\n' "$(cle)" "$(cle)" \
@@ -160,5 +164,13 @@ if ! compose up -d --remove-orphans --wait --wait-timeout "$ATTENTE"; then
 fi
 # Le répartiteur résout les noms des instances à son démarrage : rechargé pour suivre celles qui viennent d'être recréées.
 compose exec -T repartiteur nginx -c /etc/nginx/repartiteur/nginx.conf -s reload >/dev/null 2>&1 || echec "rechargement du répartiteur en échec"
+# Serveur TLS d'essai (Q-COQUILLE-009) : sa configuration (serveur-tls/) est lue au démarrage ; si elle a changé depuis le
+# dernier lancement de cette pile (empreinte dans .etat/serveur-tls-<pile>.txt), il est relancé (certificats régénérés).
+tls="$(cd "$DEPLOIEMENT" && find serveur-tls -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)"
+if [[ "$(cat "$DEPLOIEMENT/.etat/serveur-tls-$p.txt" 2>/dev/null || true)" != "$tls" ]]; then
+  compose restart serveur-tls >/dev/null 2>&1 || echec "relance du serveur TLS d'essai en échec"
+  info "serveur TLS d'essai relancé (configuration changée)"
+  printf '%s\n' "$tls" > "$DEPLOIEMENT/.etat/serveur-tls-$p.txt"
+fi
 "$OUTILS/sante.sh" --attente 60 || echec "pile lancée mais pas en bonne santé"
 ok "Hangar tourne : http://localhost:$(valeur_env HANGAR_PORT_HTTP 8080)/ (pile $p)"

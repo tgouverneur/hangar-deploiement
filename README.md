@@ -19,7 +19,7 @@ Relancé, il met à jour. Hangar répond ensuite sur <http://localhost:8080/>.
 
 | Service | Rôle | Port sur 127.0.0.1 |
 |---|---|---|
-| `repartiteur` | nginx, sans affinité de session (X-002) : écrans, `/api/`, `/repository/`, dépôts docker ; HTTPS facultatif (`outils/https.sh activer [--fips]`, RG-SOCLE-059 ; inactif par défaut) ; ses propres erreurs portent le seul libellé du statut (RG-SOCLE-131) | 8080 ; 18000-18099 (un port par dépôt docker) ; HTTPS `HANGAR_PORT_HTTPS` (HTTP + 363) |
+| `repartiteur` | nginx, sans affinité de session (X-002) : écrans, `/api/`, `/repository/`, dépôts docker ; HTTPS facultatif (`outils/https.sh activer`, RG-SOCLE-059 ; inactif par défaut ; pas de variante FIPS, Q-SOCLE-008) ; ses propres erreurs portent le seul libellé du statut (RG-SOCLE-131) | 8080 ; 18000-18099 (un port par dépôt docker) ; HTTPS `HANGAR_PORT_HTTPS` (HTTP + 363) |
 | `backend-1`, `backend-2` | serveur Hangar, image construite depuis `../hangar-backend` (un `Dockerfile` à sa racine) | non exposés (8080 interne) |
 | `frontend-1`, `frontend-2` | écrans Hangar, image construite depuis `../hangar-frontend` | non exposés (80 interne) |
 | `postgres` | PostgreSQL 17 (X-004) | 5432 |
@@ -28,6 +28,7 @@ Relancé, il met à jour. Hangar répond ensuite sur <http://localhost:8080/>.
 | `mailpit` | serveur de messagerie d'essai (D-003) | SMTP 1025, web 8025 |
 | `keycloak` | SAML et OIDC (D-004, D-029) : royaume `hangar` importé (`keycloak/hangar-realm.json` : client OIDC `hangar`, client SAML `urn:hangar:saml`, utilisateurs fictifs `ssouser`, `ssoeve`) | 8180 |
 | `recepteur-webhooks` | récepteur de webhooks local (D-027) : Hangar y envoie à `http://recepteur-webhooks:8080/<chemin>` ; il enregistre chaque appel, n'envoie rien ; journal `GET /_appels[?chemin=…]`, `DELETE /_appels` ; `/echec/<code>/…` répond ce code (variable Hurl `webhooks`, `HANGAR_WEBHOOKS` pour Playwright) | `HANGAR_PORT_WEBHOOKS` (HTTP + 10) |
+| `serveur-tls` | serveur TLS d'essai (Q-COQUILLE-009, comme D-027) : certificats autosignés générés à chaque démarrage (`serveur-tls/entree.sh`, CN et nom alternatif `serveur-tls`, organisation `Hangar essai`, unité `HTTPS` sur 443 et `LDAPS` sur 636 : le port lu se reconnaît) ; répond en HTTPS (`https://serveur-tls`, 443) et en LDAPS (`ldaps://serveur-tls`, 636 : TLS terminé ici, relayé à `openldap:389`, qui reste en LDAP) ; sert à lire et approuver un certificat distant (F-COQUILLE-033, F-SECURITE-024, -029) ; réseau `interne` seul, aucune sortie (`[isolement]` le contrôle) | non exposé |
 | `sortie` | mandataire filtrant : seule sortie des serveurs, vers les registres publics de D-003 (`sortie/autorises.txt`) et les hôtes qu'un administrateur a permis aux dépôts proxy (RG-SOCLE-132, API `/remote-hosts` ; fichier du volume `sortie-hotes`, écrit par les serveurs, relu à chaque demande, 5 s de cache) | non exposé |
 
 Le stockage « fichier » est le volume `stockage-fichier`, partagé par les deux serveurs (X-007).

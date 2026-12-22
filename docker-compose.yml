@@ -1,6 +1,6 @@
 # Pile complète Hangar en local (X-005) : 2 serveurs, 2 écrans, répartiteur sans affinité (X-002), PostgreSQL (X-004),
-# MinIO (X-007), OpenLDAP, Mailpit, Keycloak (D-003, D-004), le récepteur de webhooks (D-027) et la sortie filtrée vers
-# les registres publics (D-003).
+# MinIO (X-007), OpenLDAP, Mailpit, Keycloak (D-003, D-004), le récepteur de webhooks (D-027), le serveur TLS d'essai
+# (Q-COQUILLE-009) et la sortie filtrée vers les registres publics (D-003).
 #
 #   docker compose up -d --wait        (ou : outils/installer.sh)
 #
@@ -50,10 +50,10 @@ x-serveur: &serveur
     # Seule sortie : le mandataire filtrant (D-003).
     HTTP_PROXY: http://sortie:3128
     HTTPS_PROXY: http://sortie:3128
-    NO_PROXY: localhost,127.0.0.1,postgres,minio,openldap,mailpit,keycloak,recepteur-webhooks,repartiteur,backend-1,backend-2,frontend-1,frontend-2
+    NO_PROXY: localhost,127.0.0.1,postgres,minio,openldap,mailpit,keycloak,recepteur-webhooks,serveur-tls,repartiteur,backend-1,backend-2,frontend-1,frontend-2
     JAVA_TOOL_OPTIONS: >-
       -Dhttp.proxyHost=sortie -Dhttp.proxyPort=3128 -Dhttps.proxyHost=sortie -Dhttps.proxyPort=3128
-      -Dhttp.nonProxyHosts=localhost|127.0.0.1|postgres|minio|openldap|mailpit|keycloak|recepteur-webhooks|repartiteur|backend-1|backend-2
+      -Dhttp.nonProxyHosts=localhost|127.0.0.1|postgres|minio|openldap|mailpit|keycloak|recepteur-webhooks|serveur-tls|repartiteur|backend-1|backend-2
   volumes:
     # Données et stockage « fichier » partagés par toutes les instances (X-002, X-007).
     - stockage-fichier:/var/lib/hangar
@@ -234,6 +234,26 @@ services:
     networks: [interne, expose]
     healthcheck:
       test: ["CMD", "python", "-I", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/_sante', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  # Serveur TLS d'essai (Q-COQUILLE-009, comme D-027) : certificats autosignés générés à chaque démarrage pour l'essai
+  # (serveur-tls/entree.sh ; CN serveur-tls, unité HTTPS pour 443, LDAPS pour 636) ; répond en HTTPS (https://serveur-tls, 443) et en LDAPS (ldaps://serveur-tls, 636, TLS terminé
+  # ici et relayé à l'annuaire d'essai openldap:389, qui reste en LDAP). Joignable par l'application seule : réseau
+  # « interne » uniquement (sans route vers l'extérieur), aucun port publié ([isolement] le contrôle). Sert à lire un vrai
+  # certificat distant et à l'approuver (F-COQUILLE-033, F-SECURITE-024, F-SECURITE-029).
+  serveur-tls:
+    image: nginx:1.28.0
+    restart: unless-stopped
+    entrypoint: ["sh", "/etc/serveur-tls/entree.sh"]
+    read_only: true
+    tmpfs: [/run, /tmp, /var/cache/nginx]
+    volumes:
+      - ./serveur-tls:/etc/serveur-tls:ro
+    networks: [interne]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -kfsS -o /dev/null https://127.0.0.1:443/_sante && openssl s_client -connect 127.0.0.1:636 </dev/null 2>/dev/null | grep -q 'BEGIN CERTIFICATE'"]
       interval: 5s
       timeout: 4s
       retries: 12

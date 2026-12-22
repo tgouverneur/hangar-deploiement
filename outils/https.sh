@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
 # HTTPS au répartiteur (RG-SOCLE-057 à RG-SOCLE-059, Q-SOCLE-005) : inactif par défaut, comme dans l'origine.
 #
-#   outils/https.sh activer [--fips] [--certificat <pem> --cle <pem>] [--nom <hôte>]
+#   outils/https.sh activer [--certificat <pem> --cle <pem>] [--nom <hôte>]
 #   outils/https.sh desactiver
 #   outils/https.sh etat
 #
 # activer : écrit repartiteur/https/ (ignoré par git : la clé n'est jamais commitée) : le certificat et sa clé (ceux
 # donnés, sinon un certificat autosigné pour --nom, défaut localhost, valable 365 jours, pour l'essai local seulement),
 # et ecoute.conf, inclus par le serveur principal de repartiteur/nginx.conf : écoute 8443 (publiée sur HANGAR_PORT_HTTPS),
-# TLS 1.2 et 1.3 ; HSTS 7 776 000 s sans sous-domaines (nginx.conf). --fips : variante de RG-SOCLE-058, TLS 1.2 seul, suites
-# ECDHE-RSA-AES256-GCM-SHA384 et ECDHE-RSA-AES128-GCM-SHA256 (le module FIPS de la bibliothèque TLS relève de l'image
-# du répartiteur, pas de ce réglage). La configuration est contrôlée (nginx -t) avant d'être gardée, puis le répartiteur
-# de la pile, s'il tourne, est rechargé (aucune instance arrêtée).
+# TLS 1.2 et 1.3 ; HSTS 7 776 000 s sans sous-domaines (nginx.conf). Pas de variante FIPS (Q-SOCLE-008, E-SOCLE-015 :
+# aucun composant de chiffrement certifié, D-029) : l'ancienne option --fips est refusée comme toute option inconnue.
+# La configuration est contrôlée (nginx -t) avant d'être gardée, puis le répartiteur de la pile, s'il tourne, est
+# rechargé (aucune instance arrêtée).
 # desactiver : retire repartiteur/https/ et recharge. etat : dit si HTTPS est actif et pour quel nom.
 # Code 0 : fait ; 1 : refus nommé (rien n'est changé).
 . "$(dirname "$0")/lib.sh"
 
 action="${1:-}"; shift || true
-FIPS=0; CERT=""; CLE=""; NOM="localhost"
+CERT=""; CLE=""; NOM="localhost"
 while (($#)); do
   case "$1" in
-    --fips) FIPS=1 ;;
     --certificat) CERT="$2"; shift ;;
     --cle) CLE="$2"; shift ;;
     --nom) NOM="$2"; shift ;;
@@ -62,23 +61,17 @@ case "$action" in
     fi
     chmod 600 "$essai/https/cle.pem"
     {
-      echo "# Écrit par outils/https.sh ($( ((FIPS)) && echo "variante FIPS, RG-SOCLE-058" || echo "RG-SOCLE-057" ), nom $NOM). Ne pas éditer."
+      echo "# Écrit par outils/https.sh (RG-SOCLE-057, nom $NOM). Ne pas éditer."
       echo "listen 8443 ssl;"
       echo "ssl_certificate /etc/nginx/repartiteur/https/certificat.pem;"
       echo "ssl_certificate_key /etc/nginx/repartiteur/https/cle.pem;"
       echo "ssl_session_timeout 30s;"
-      if ((FIPS)); then
-        echo "ssl_protocols TLSv1.2;"
-        echo "ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256;"
-        echo "ssl_prefer_server_ciphers on;"
-      else
-        echo "ssl_protocols TLSv1.2 TLSv1.3;"
-      fi
+      echo "ssl_protocols TLSv1.2 TLSv1.3;"
     } > "$essai/https/ecoute.conf"
     controle "$essai" || echec "configuration HTTPS refusée par nginx -t : rien n'est changé"
     rm -rf "$dossier"; mkdir -p "$dossier"
     cp -p "$essai/https/"* "$dossier/"
-    ok "HTTPS actif au répartiteur ($( ((FIPS)) && echo "FIPS : TLS 1.2, 2 suites" || echo "TLS 1.2 et 1.3" )) : https://$NOM:$(valeur_env HANGAR_PORT_HTTPS 8443)/"
+    ok "HTTPS actif au répartiteur (TLS 1.2 et 1.3) : https://$NOM:$(valeur_env HANGAR_PORT_HTTPS 8443)/"
     recharger
     ;;
   desactiver)
@@ -90,5 +83,5 @@ case "$action" in
     if [[ -f "$dossier/ecoute.conf" ]]; then ok "HTTPS actif ($(head -1 "$dossier/ecoute.conf" | sed -E 's/^# Écrit par outils\/https.sh \((.*)\)\. .*/\1/'))"
     else info "HTTPS inactif"; fi
     ;;
-  *) echec "usage : https.sh activer [--fips] [--certificat f --cle f] [--nom hôte] | desactiver | etat" ;;
+  *) echec "usage : https.sh activer [--certificat f --cle f] [--nom hôte] | desactiver | etat" ;;
 esac
