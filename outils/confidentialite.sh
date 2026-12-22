@@ -101,7 +101,8 @@ for depot in "${depots[@]}"; do
   # 3. Courriels hors plage (arbre de travail, puis toutes les versions de l'historique).
   permis_re="$(grep -vE '^\s*(#|$)' "$PERMIS" 2>/dev/null | paste -sd'|' || true)"
   hors_plage() {
-    grep -vE '@([A-Za-z0-9-]+\.)*(example\.(org|com|net)|test|invalid|localhost|example)([^A-Za-z0-9.-]|$)' \
+    # Sans égard à la casse : un nom de domaine n'en a pas (@Charts.Example.org est dans la plage).
+    grep -viE '@([A-Za-z0-9-]+\.)*(example\.(org|com|net)|test|invalid|localhost|example)([^A-Za-z0-9.-]|$)' \
       | { if [[ -n "$permis_re" ]]; then grep -vE "$permis_re"; else cat; fi; }
   }
   motif='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
