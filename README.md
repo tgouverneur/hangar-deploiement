@@ -57,7 +57,7 @@ aucun secret affiché. Les essais positifs et négatifs sont datés dans `hangar
 |---|---|
 | `[espace-de-lot]` | `outils/espace-de-lot.sh <lot> <dépôt>… [--branche b] [--lecture b]` |
 | `[verifier-contrat]` | `outils/verifier-contrat.sh [--contrats d]` ; faux serveur : `outils/faux-serveur.sh lancer <module> [--port p]` |
-| `[controler]` | `outils/controler.sh <backend\|frontend\|contrats\|deploiement\|tout> [dossier]` |
+| `[controler]` | `outils/controler.sh <backend\|frontend\|contrats\|deploiement\|site\|tout> [dossier]` (`site` : copies du site identiques au chart, à l'installeur et au design system, construction, tests Playwright) |
 | `[installer]` | `outils/installer.sh [--sans-maj]` |
 | `[sante]` | `outils/sante.sh [--attente s]` |
 | `[demo]` | `outils/demo.sh [--forcer] [--verifier-seulement]` (scénario : `outils/demo/scenario.json` ; charge d'abord `outils/demo/ldap-demo.ldif` dans `openldap`, avec le compte de lecture `cn=readonly` et les mots de passe `HANGAR_LDAP_LECTURE_MOT_DE_PASSE` et `HANGAR_DEMO_LDAP_MOT_DE_PASSE` de `.env`) |

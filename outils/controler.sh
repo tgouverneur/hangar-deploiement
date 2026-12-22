@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [controler] Un composant compile, ses tests passent, il respecte le contrat, le style et le vocabulaire.
 #
-#   outils/controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>] [--module <M>]… [--sans-dependants]
+#   outils/controler.sh <backend|frontend|contrats|deploiement|site|tout> [<dossier>] [--module <M>]… [--sans-dependants]
 #
 # --module M (D-024, D-025 ; répétable) : seulement les tests du module M et des modules qui dépendent de M (colonne
 # « Dépend de » de hangar-analysis/modules/MODULES.md ; --sans-dependants : M seul). Backend : les classes de test des
@@ -22,7 +22,11 @@
 #   package.json s'il existe, sinon lint, test et build (node:22). Le tout tourne sur une COPIE du dépôt (fichiers suivis
 #   et nouveaux non ignorés, dans .etat/) : le dépôt contrôlé n'est jamais modifié ; un fichier suivi que la construction
 #   régénère autrement (prototype/dist/index.html…) est un défaut « pas à jour », comparé et non réécrit ;
-# - deploiement : shellcheck, docker compose config, nginx -t, isolement statique, tests/*.sh.
+# - deploiement : shellcheck, docker compose config, nginx -t, isolement statique, tests/*.sh ;
+# - site (hangar-site, RG-AIDE-016, RG-INSTALLATION-037) : sur une copie, npm ci puis « npm run check » (node:22) : copies
+#   du chart, de l'installeur et du design system identiques à leurs sources (ce dépôt et hangar-frontend, en lecture
+#   seule : HANGAR_SITE_STRICT=1), construction et contrôle des liens ; puis les tests Playwright du site (réseau coupé
+#   sauf 127.0.0.1, sur un port libre). « tout » le contrôle quand <racine>/hangar-site existe.
 # Le dossier peut être relatif : il est rendu absolu (le script se lance de n'importe quel dossier).
 # Code 0 : tout passe ; 1 : la première étape en défaut est nommée.
 . "$(dirname "$0")/lib.sh"
@@ -216,7 +220,29 @@ controler_un() {
         if bash "$t"; then ok "test $(basename "$t")"; else erreur "test $(basename "$t") en échec"; r=1; fi
       done
       ((r == 0)) || echec "$c : test(s) rouge(s)" ;;
-    *) echec "composant inconnu : $c (backend|frontend|contrats|deploiement|tout)" ;;
+    site)
+      [[ -f "$d/package.json" ]] || echec "$c : pas de package.json dans $d"
+      local fe="$HANGAR_RACINE/hangar-frontend" copie liste port
+      [[ -f "$fe/design-system/tokens/tokens.css" ]] || echec "$c : hangar-frontend introuvable ($fe) : le site prend son design system"
+      mkdir -p "$DEPLOIEMENT/.etat/cache-npm"; copie="$(mktemp -d "$DEPLOIEMENT/.etat/controle-site.XXXXXX")"
+      COPIES+=("$copie")
+      liste="$(mktemp)"
+      git -C "$d" ls-files -z --cached --others --exclude-standard > "$liste"
+      (cd "$d" && xargs -0 -r -a "$liste" cp -a --parents -t "$copie" -- 2>/dev/null || true)
+      rm -f "$liste"
+      port="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+      docker run --rm -u "$uidgid" -e HOME=/tmp -e CI=true -e npm_config_cache=/cache -e ASTRO_TELEMETRY_DISABLED=1 \
+        -e HANGAR_SITE_STRICT=1 -e HANGAR_DEPLOIEMENT_DIR=/sources/hangar-deploiement -e HANGAR_FRONTEND_DIR=/sources/hangar-frontend \
+        -e HANGAR_SITE_URL="http://127.0.0.1:$port" \
+        -v "$DEPLOIEMENT/.etat/cache-npm:/cache" -v "$copie:/src" -v "$DEPLOIEMENT:/sources/hangar-deploiement:ro" \
+        -v "$fe:/sources/hangar-frontend:ro" -w /src "$IMG_NODE" \
+        sh -c 'git config --global --add safe.directory "*" && npm ci --no-audit --no-fund && npm run check' \
+        || echec "$c : copies pas à jour (npm run sync), construction ou contrôle du site en échec"
+      ok "$c : copies à jour, construction et liens"
+      docker run --rm --network host -u "$uidgid" -e HOME=/tmp -e CI=true -e HANGAR_SITE_PORT="$port" -v "$copie:/site" -w /site \
+        "$IMG_PLAYWRIGHT" npx playwright test || echec "$c : tests Playwright en échec"
+      ok "$c : tests Playwright" ;;
+    *) echec "composant inconnu : $c (backend|frontend|contrats|deploiement|site|tout)" ;;
   esac
   ok "$c contrôlé"
 }
@@ -224,8 +250,10 @@ controler_un() {
 case "$composant" in
   tout)
     for c in contrats backend frontend; do controler_un "$c" "$HANGAR_RACINE/hangar-$c"; done
-    controler_un deploiement "$DEPLOIEMENT" ;;
+    controler_un deploiement "$DEPLOIEMENT"
+    if [[ -d "$HANGAR_RACINE/hangar-site" ]]; then controler_un site "$HANGAR_RACINE/hangar-site"; fi ;;
   deploiement) controler_un deploiement "${dossier:-$DEPLOIEMENT}" ;;
+  site) controler_un site "${dossier:-$HANGAR_RACINE/hangar-site}" ;;
   backend|frontend|contrats) controler_un "$composant" "${dossier:-$HANGAR_RACINE/hangar-$composant}" ;;
-  *) echec "usage : controler.sh <backend|frontend|contrats|deploiement|tout> [<dossier>] [--module M]… [--sans-dependants]" ;;
+  *) echec "usage : controler.sh <backend|frontend|contrats|deploiement|site|tout> [<dossier>] [--module M]… [--sans-dependants]" ;;
 esac
