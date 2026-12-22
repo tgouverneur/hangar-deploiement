@@ -15,7 +15,8 @@
 #   4. helm upgrade vers une autre étiquette d'image (toutes les répliques remplacées) sous des lectures continues :
 #      aucune lecture perdue ; Secret des clés inchangé ;
 #   5. helm upgrade vers une image absente : échec, Hangar sert toujours ; helm rollback ;
-#   6. helm uninstall : plus rien de Hangar, sauf le Secret des clés (gardé).
+#   6. helm uninstall : plus rien de Hangar, sauf le Secret des clés (gardé) ;
+#   7. réinstallation sur la même base : Secret des clés relu tel quel, Hangar sain.
 # Code 0 : tout est vert ; 1 : un contrôle en défaut (nommé).
 . "$(dirname "$0")/lib.sh"
 
@@ -131,10 +132,11 @@ controle "écrans par l'Ingress en HTTPS : 200" test "$("${CURL[@]}" "$URL/")" =
 code_sante="$("${CURL[@]}" "$URL/api/v1/status")"
 controle "serveur par l'Ingress (/api/v1/status) : $code_sante" test "$code_sante" = 200
 code_setup="$("${CURL[@]}" "$URL/api/v1/setup")"
-info "état du setup par l'Ingress (/api/v1/setup) : $code_setup (200 attendu quand X-014 est intégré ; 404 avant)"
-code_test=0; helm test "$REL" -n "$NS" --logs > "$travail/test.txt" 2>&1 || code_test=$?
-controle "helm test (accueil et santé UP) : code $code_test" test "$code_test" -eq 0
-grep -E '^(OK|FAILED):' "$travail/test.txt" >&2 || true
+info "état du setup par l'Ingress (/api/v1/setup) : $code_setup (200 sans session attendu quand X-014 est intégré)"
+# Sans --logs : le pod de test réussi est supprimé aussitôt (hook-delete-policy), ses journaux avec.
+code_test=0; helm test "$REL" -n "$NS" > "$travail/test.txt" 2>&1 || code_test=$?
+controle "helm test (accueil et santé UP) : code $code_test, $(grep -o 'Phase: *[A-Za-z]*' "$travail/test.txt" | tr -s ' ')" \
+  test "$code_test" -eq 0
 journaux="$(kubectl -n "$NS" logs -l app.kubernetes.io/component=backend --tail=-1 --prefix 2>/dev/null)"
 n_jeton="$(grep -ci "setup token" <<<"$journaux" || true)"
 info "lignes « setup token » au journal des serveurs : $n_jeton (jeton non affiché) ; attendu 1 par serveur une fois X-014 intégré"
@@ -179,8 +181,11 @@ else
 fi
 sleep 3; kill "$sondeur"; wait "$sondeur" 2>/dev/null || true; sondeur=""
 bilan_sonde "pendant helm upgrade"
+# Les anciennes répliques finissent leur arrêt propre (preStop, délai de grâce) : on attend leur disparition.
+# shellcheck disable=SC2086
+kubectl -n "$NS" wait --for=delete $avant --timeout=180s >/dev/null 2>&1 || true
 apres="$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$REL" -o name | sort)"
-controle "toutes les répliques remplacées" test -z "$(comm -12 <(echo "$avant") <(echo "$apres"))"
+controle "toutes les répliques remplacées ($(wc -l <<<"$avant") avant, $(wc -l <<<"$apres") après, aucune en commun)" test -z "$(comm -12 <(echo "$avant") <(echo "$apres"))"
 controle "Secret des clés inchangé après helm upgrade (RG-INSTALLATION-008)" test "$(empreinte_cles)" = "$cles_avant"
 
 # 5. Mise à jour vers une image absente : échec, Hangar sert toujours (maxUnavailable 0) ; retour arrière.
@@ -197,13 +202,25 @@ else erreur "helm rollback en échec"; r=1; fi
 sleep 3; kill "$sondeur"; wait "$sondeur" 2>/dev/null || true; sondeur=""
 bilan_sonde "pendant helm rollback"
 controle "après le retour arrière : 2 serveurs prêts" test "$(pret hangar-backend)" = 2
-controle "après le retour arrière : helm test" helm test "$REL" -n "$NS" >/dev/null 2>&1
+test_chart() { helm test "$REL" -n "$NS" >/dev/null 2>&1; }
+controle "après le retour arrière : helm test" test_chart
 
 # 6. Désinstallation (F-INSTALLATION-011) : le Secret des clés reste.
 if helm uninstall "$REL" -n "$NS" --wait --timeout 5m >/dev/null 2>&1; then ok "helm uninstall"; else erreur "helm uninstall"; r=1; fi
 controle "plus aucun Deployment ni Service de Hangar" \
   test -z "$(kubectl -n "$NS" get deploy,svc,ingress,pdb -l app.kubernetes.io/name=hangar -o name)"
 controle "Secret des clés gardé, inchangé" test "$(empreinte_cles 2>/dev/null)" = "$cles_avant"
+
+# 7. Réinstallation sur la même base (R-I-25) : le Secret des clés gardé est relu, pas recréé ; Hangar redémarre.
+if helm install "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" --wait --timeout 15m >/dev/null 2>&1; then
+  ok "réinstallation sur la même base ($(duree))"
+else
+  erreur "réinstallation en échec"; r=1
+fi
+controle "réinstallation : Secret des clés relu, inchangé" test "$(empreinte_cles)" = "$cles_avant"
+controle "réinstallation : 2 serveurs prêts" test "$(pret hangar-backend)" = 2
+controle "réinstallation : helm test" test_chart
+helm uninstall "$REL" -n "$NS" --wait --timeout 5m >/dev/null 2>&1 || true
 
 info "durée totale : $(duree)"
 exit "$r"
