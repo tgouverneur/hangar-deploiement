@@ -1282,4 +1282,5 @@ main() {
   esac
 }
 
-main "$@"
+# Essais (tests/installeur-vm.sh) : HANGAR_INSTALL_SOURCED=1 charge les fonctions sans rien lancer.
+[[ ${HANGAR_INSTALL_SOURCED:-} == 1 ]] || main "$@"

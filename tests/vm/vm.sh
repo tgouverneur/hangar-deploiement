@@ -97,7 +97,8 @@ EOF
     ok "VM prête en $(( $(date +%s) - debut )) s (ssh : tests/vm/vm.sh ssh)"
     ;;
   ssh)
-    if (($#)); then ssh_vm sudo -n bash -c "$(printf '%q ' "$@")"; else ssh_vm -t sudo -i; fi
+    # ssh rejoint ses arguments et les fait relire par le shell distant : la commande est citée deux fois.
+    if (($#)); then cmd="$(printf '%q ' "$@")"; ssh_vm "sudo -n bash -c $(printf '%q' "$cmd")"; else ssh_vm -t sudo -i; fi
     ;;
   copier)
     [[ $# -eq 2 ]] || echec "usage : vm.sh copier <local> <chemin VM>"
