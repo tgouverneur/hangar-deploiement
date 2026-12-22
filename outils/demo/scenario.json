@@ -753,6 +753,14 @@
       ]
     },
     {
+      "nom": "STOCKAGE : stockage default, créé par la fin du setup (X-014, F-STOCKAGE-073, F-STOCKAGE-059 : « Shared folder » ou « S3 », choisi à l'étape « Storage » ; plus rien au premier démarrage)",
+      "methode": "GET",
+      "chemin": "/api/v1/storages/default",
+      "attendu": [
+        200
+      ]
+    },
+    {
       "nom": "STOCKAGE : stockage File demo-file, alerte d'usage de 100 MB",
       "methode": "POST",
       "chemin": "/api/v1/storages",
