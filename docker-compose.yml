@@ -25,7 +25,7 @@ x-serveur: &serveur
     HANGAR_DB_URL: jdbc:postgresql://postgres:5432/${HANGAR_DB_NAME:-hangar}
     HANGAR_DB_USER: ${HANGAR_DB_USER:-hangar}
     HANGAR_DB_PASSWORD: ${HANGAR_DB_PASSWORD:?HANGAR_DB_PASSWORD manquant (.env)}
-    # Données de l'installation, partagées par toutes les instances (X-002) : admin.password, stockage fichier (X-007).
+    # Données de l'installation, partagées par toutes les instances (X-002) : stockage fichier (X-007), certificat de la VM.
     HANGAR_DATA_DIR: /var/lib/hangar
     # RG-SOCLE-042 : 2703m de tas par défaut ; sur le poste partagé, le tas minimal est abaissé (le maximal reste).
     HANGAR_JAVA_MIN_MEM: ${HANGAR_JAVA_MIN_MEM:-256m}
@@ -33,8 +33,11 @@ x-serveur: &serveur
     HANGAR_STORAGE_DIR: /var/lib/hangar/blobs
     # Fichier de clés des secrets (RG-SECURITE-122 : plusieurs clés, une active), créé par outils/installer.sh.
     HANGAR_SECRETS_KEY_FILE: /etc/hangar/secrets/keys.json
-    # Mot de passe du premier administrateur « admin » (valeur d'essai de .env) ; vide : tiré au hasard par le serveur.
+    # Ancien mot de passe du premier administrateur « admin » : ignoré depuis X-014 (RG-SECURITE-151), lu seulement par le
+    # contrôle d'état d'une base d'avant X-014 (RG-ADMIN-117).
     HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
+    # Jeton de setup (X-014, RG-ADMIN-103) ; vide : tiré par le serveur et écrit dans ses journaux.
+    HANGAR_SETUP_TOKEN: ${HANGAR_SETUP_TOKEN:-}
     HANGAR_S3_ENDPOINT: http://minio:9000
     HANGAR_S3_ACCESS_KEY: ${HANGAR_S3_ACCESS_KEY:?HANGAR_S3_ACCESS_KEY manquant (.env)}
     HANGAR_S3_SECRET_KEY: ${HANGAR_S3_SECRET_KEY:?HANGAR_S3_SECRET_KEY manquant (.env)}
