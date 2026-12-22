@@ -6,8 +6,10 @@
 #
 # 1. contrôle la plage fictive de tout le scénario (PROJET.md § 4) : courriels en @example.org/.com/.net, coordonnées
 #    sous com.example / org.example, adresses vers example.*, localhost ou le récepteur de webhooks de la pile (D-027) ; un identifiant hors plage refuse tout ;
-# 2. périmée si le scénario a changé, si la base a été recréée, ou si le contrôle du scénario échoue : alors chaque étape
-#    est rejouée par l'API (« deja » : codes qui disent que la donnée existe déjà, acceptés) ;
+# 2. périmée si le scénario a changé, si la base a été recréée, si le setup initial n'est pas fini, ou si le contrôle du
+#    scénario échoue : alors le setup est passé s'il le faut (X-014, D-032 : bloc « setup » du scénario, joué dans la
+#    session ouverte par le jeton HANGAR_SETUP_TOKEN de .env ; les étapes que l'installation n'offre pas sont sautées), puis
+#    chaque étape est rejouée par l'API (« deja » : codes qui disent que la donnée existe déjà, acceptés) ;
 # 3. écrit le tampon .etat/demo/<projet>.json.
 # Code 0 : démonstration à jour ; 1 : la cause (identifiant hors plage, étape refusée par l'application…).
 . "$(dirname "$0")/lib.sh"
@@ -62,11 +64,12 @@ annuaire_demo() {
 ((VERIF)) || annuaire_demo || exit 1
 
 HANGAR_DEMO_U="$(valeur_env HANGAR_DEMO_UTILISATEUR)" HANGAR_DEMO_M="$(valeur_env HANGAR_DEMO_MOT_DE_PASSE)" \
+HANGAR_SETUP_TOKEN="$(valeur_env HANGAR_SETUP_TOKEN)" HANGAR_DEMO_ADRESSE_PUBLIQUE="$(valeur_env HANGAR_DEMO_ADRESSE_PUBLIQUE)" \
 HANGAR_DEMO_LDAP_LECTURE_MDP="$(valeur_env HANGAR_LDAP_LECTURE_MOT_DE_PASSE)" \
 HANGAR_KEYCLOAK_CLIENT_SECRET="$(valeur_env HANGAR_KEYCLOAK_CLIENT_SECRET essai-local-keycloak-client)" \
 HANGAR_KEYCLOAK_PORT="$(valeur_env HANGAR_PORT_KEYCLOAK 8180)" \
 python3 - "$SCENARIO" "$BASE" "$ETAT/$p.json" "$volume_cree" "$FORCER" "$VERIF" <<'PY'
-import base64, hashlib, json, os, re, sys, urllib.request, urllib.error
+import base64, hashlib, http.cookiejar, json, os, re, sys, urllib.request, urllib.error
 scenario, base, tampon, volume, forcer, verif = sys.argv[1], sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5] == "1", sys.argv[6] == "1"
 def dire(m): print(f"[demo] {m}", file=sys.stderr)
 brut = open(scenario, "rb").read()
@@ -145,7 +148,13 @@ def descripteur_saml():
 VARIABLES = {"${HANGAR_DEMO_LDAP_LECTURE_MDP}": os.environ.get("HANGAR_DEMO_LDAP_LECTURE_MDP", ""),
              "${HANGAR_KEYCLOAK_CLIENT_SECRET}": os.environ.get("HANGAR_KEYCLOAK_CLIENT_SECRET", ""),
              "${HANGAR_KEYCLOAK_NAVIGATEUR}": f"http://localhost:{os.environ.get('HANGAR_KEYCLOAK_PORT', '8180')}",
-             "${HANGAR_KEYCLOAK_PILE}": "http://keycloak:8080"}
+             "${HANGAR_KEYCLOAK_PILE}": "http://keycloak:8080",
+             # Setup initial (X-014) : compte administrateur = compte de la démonstration ; adresse publique : celle que
+             # verront les navigateurs (HANGAR_DEMO_ADRESSE_PUBLIQUE de .env, par exemple celle du réseau local, D-021),
+             # sinon l'adresse donnée à demo.sh.
+             "${HANGAR_DEMO_UTILISATEUR}": os.environ.get("HANGAR_DEMO_U", ""),
+             "${HANGAR_DEMO_MOT_DE_PASSE}": os.environ.get("HANGAR_DEMO_M", ""),
+             "${HANGAR_DEMO_ADRESSE_PUBLIQUE}": os.environ.get("HANGAR_DEMO_ADRESSE_PUBLIQUE") or base}
 def remplacer_tard(v):
     # Lues seulement si une étape en a besoin.
     if isinstance(v, str) and "${HANGAR_KEYCLOAK_SAML_METADONNEES}" in v:
@@ -179,15 +188,64 @@ def appel(e):
     except urllib.error.HTTPError as x: return x.code
     except Exception as x: return f"injoignable ({type(x).__name__})"
 
+# Setup initial (X-014, D-032 ; contrat admin.yaml, /setup). Tant qu'il n'est pas fini, Hangar refuse tout le reste
+# (503 setup.required). Une version sans assistant de setup (GET /api/v1/setup ≠ 200) n'a rien à passer.
+def setup_requis():
+    r = urllib.request.Request(base + "/api/v1/setup", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(r, timeout=15) as rep: return json.load(rep).get("required") is True
+    except Exception: return False
+
+def passer_setup():
+    bloc = sc.get("setup")
+    if not bloc: dire("ERREUR : le setup initial n'est pas fini et le scénario n'a pas de bloc « setup »"); sys.exit(1)
+    jeton = os.environ.get("HANGAR_SETUP_TOKEN", "")
+    if not jeton: dire("ERREUR : setup à passer, mais HANGAR_SETUP_TOKEN est absent de .env"); sys.exit(1)
+    pot = http.cookiejar.CookieJar()
+    ouvreur = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(pot))
+    def s_appel(methode, chemin, corps=None):
+        entetes = {"Accept": "application/json", "Content-Type": "application/json"}
+        xsrf = next((c.value for c in pot if c.name == "XSRF-TOKEN"), None)
+        if xsrf and methode != "GET": entetes["X-XSRF-TOKEN"] = xsrf
+        donnees = None if corps is None else json.dumps(corps).encode()
+        r = urllib.request.Request(base + chemin, data=donnees, method=methode, headers=entetes)
+        try:
+            with ouvreur.open(r, timeout=120) as rep:
+                brut_rep = rep.read(); return rep.status, (json.loads(brut_rep) if brut_rep else None)
+        except urllib.error.HTTPError as x:
+            try: return x.code, json.loads(x.read() or b"null")
+            except ValueError: return x.code, None
+        except Exception as x: return f"injoignable ({type(x).__name__})", None
+    def refus(rep):
+        # Code et champs en défaut du problème rendu, jamais les valeurs envoyées (mots de passe, jeton).
+        if not isinstance(rep, dict): return ""
+        champs = ", ".join(f"{e.get('field')} {e.get('code')}" for e in rep.get("errors") or [])
+        return f" [{rep.get('code')}{' : ' + champs if champs else ''}{' ; étape ' + rep['step'] if rep.get('step') else ''}]"
+    statut, etat = s_appel("POST", "/api/v1/setup/session", {"token": jeton})
+    if statut != 200: dire(f"ERREUR : setup : session refusée → {statut}{refus(etat)}"); sys.exit(1)
+    offertes = [e["id"] for e in (etat.get("steps") or [])]
+    dire(f"OK : setup : session ouverte (mode {etat.get('deploymentMode')}, {len(offertes)} étapes)")
+    for e in bloc["etapes"]:
+        if e["etape"] not in offertes:
+            dire(f"OK : setup : {e['nom']} : étape non offerte par cette installation, sautée"); continue
+        statut, rep = s_appel(e["methode"], e["chemin"], remplacer(e["corps"]) if "corps" in e else None)
+        if statut in e["attendu"]: dire(f"OK : setup : {e['nom']} ({statut})")
+        else: dire(f"ERREUR : setup : {e['nom']} : {e['methode']} {e['chemin']} → {statut}{refus(rep)}, attendu {e['attendu']}"); sys.exit(1)
+    statut, rep = s_appel("POST", "/api/v1/setup/finish")
+    if statut != 200: dire(f"ERREUR : setup : fin refusée → {statut}{refus(rep)}"); sys.exit(1)
+    dire("OK : setup initial fini par le scénario")
+
 # 2. Périmée ?
+requis = setup_requis()
 empreinte = hashlib.sha256(brut).hexdigest()
 ancien = json.load(open(tampon)) if os.path.isfile(tampon) else {}
 raisons = []
 if forcer: raisons.append("--forcer")
 if ancien.get("empreinte") != empreinte: raisons.append("scénario nouveau ou modifié")
 if ancien.get("base") != volume: raisons.append("base recréée")
+if requis: raisons.append("setup initial pas fini")
 c = sc.get("controle")
-if c:
+if c and not requis:
     s = appel(c)
     if s not in c["attendu"]: raisons.append(f"contrôle {c['methode']} {c['chemin']} → {s}")
 if not raisons:
@@ -195,6 +253,7 @@ if not raisons:
 if verif:
     dire("ERREUR : démonstration périmée : " + "; ".join(raisons)); sys.exit(1)
 dire("recréation : " + "; ".join(raisons))
+if requis: passer_setup()
 for e in sc["etapes"]:
     s = appel(e)
     if s in e["attendu"]: dire(f"OK : {e['nom']} ({s})")

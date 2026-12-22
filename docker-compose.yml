@@ -35,6 +35,11 @@ x-serveur: &serveur
     HANGAR_SECRETS_KEY_FILE: /etc/hangar/secrets/keys.json
     # Mot de passe du premier administrateur « admin » (valeur d'essai de .env) ; vide : tiré au hasard par le serveur.
     HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
+    # RG-SOCLE-133 (X-014) : pile docker compose de développement et d'essai ; le HTTPS n'y est pas géré par Hangar.
+    HANGAR_DEPLOYMENT_MODE: compose
+    # RG-ADMIN-103 (X-014, D-032) : jeton du setup initial donné par le déploiement (tiré par outils/installer.sh dans .env,
+    # lu par outils/demo.sh pour passer le setup) ; vide : Hangar en tire un et l'écrit dans son journal.
+    HANGAR_SETUP_TOKEN: ${HANGAR_SETUP_TOKEN:-}
     HANGAR_S3_ENDPOINT: http://minio:9000
     HANGAR_S3_ACCESS_KEY: ${HANGAR_S3_ACCESS_KEY:?HANGAR_S3_ACCESS_KEY manquant (.env)}
     HANGAR_S3_SECRET_KEY: ${HANGAR_S3_SECRET_KEY:?HANGAR_S3_SECRET_KEY manquant (.env)}
