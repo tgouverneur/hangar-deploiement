@@ -3,7 +3,8 @@
 # secrets/keys.json appartient à la pile, pas à la copie de hangar-deploiement : une copie est gardée dans
 # <racine>/.piles/<pile>/keys.json. Le clonage des dépôts qui suit échoue exprès (dépôts absents) : on ne regarde que les clés.
 #   - positif : pile neuve : fichier créé, copie gardée (droits 600, dossier 700) ;
-#   - positif : autre copie de hangar-deploiement, sans fichier, même pile : le fichier de la pile est repris ;
+#   - positif : autre copie de hangar-deploiement, sans fichier, même pile : le fichier de la pile est repris, en 0644
+#     (lisible par l'utilisateur du conteneur, uid différent) ;
 #   - négatif : autre copie dont le fichier diffère : refus, rien n'est lancé, fichier de la pile inchangé.
 set -euo pipefail
 d="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +30,7 @@ cmp -s "$t/racine/a/secrets/keys.json" "$memo" || echec_test "positif : copie de
 copie b; installer b || true
 grep -q "repris de la pile essai-cles" "$t/sortie" || echec_test "positif : fichier de la pile non repris ($(cat "$t/sortie"))"
 cmp -s "$t/racine/b/secrets/keys.json" "$memo" || echec_test "positif : fichier repris différent"
+[[ "$(stat -c %a "$t/racine/b/secrets/keys.json")" == 644 ]] || echec_test "positif : fichier repris illisible par le conteneur (droits $(stat -c %a "$t/racine/b/secrets/keys.json"), 644 attendu)"
 
 copie c; mkdir -p "$t/racine/c/secrets"; echo '{"active": "k1", "keys": [{"id": "k1", "key": "autre"}]}' > "$t/racine/c/secrets/keys.json"
 avant="$(sha256sum < "$memo")"

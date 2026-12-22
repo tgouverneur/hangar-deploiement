@@ -66,7 +66,8 @@ memo_cles="$HANGAR_RACINE/.piles/$p/keys.json"
 if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
   mkdir -p "$DEPLOIEMENT/secrets"
   if [[ -f "$memo_cles" ]]; then
-    ( umask 022; cp "$memo_cles" "$DEPLOIEMENT/secrets/keys.json" )
+    # cp garde les droits de la copie (600) : le fichier repris doit être lisible par l'utilisateur du conteneur (0644).
+    ( umask 022; cp "$memo_cles" "$DEPLOIEMENT/secrets/keys.json"; chmod 0644 "$DEPLOIEMENT/secrets/keys.json" )
     info "secrets/keys.json repris de la pile $p ($memo_cles)"
   else
     cle() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
