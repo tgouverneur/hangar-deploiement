@@ -61,7 +61,8 @@ ajouter_port HANGAR_PORT_HTTPS 363 "HTTPS du répartiteur, RG-SOCLE-059"
 # Le fichier appartient à la pile, pas au clone : une pile (volumes gardés) mise à jour depuis un autre clone de
 # hangar-deploiement doit garder les clés qui ont chiffré ses secrets, sinon ils deviennent illisibles. Une copie est
 # gardée hors des dépôts, dans <racine>/.piles/<pile>/keys.json (droits du seul utilisateur) : un clone sans fichier la
-# reprend ; un clone dont le fichier diffère est refusé, rien n'est lancé.
+# reprend ; un clone dont le fichier diffère est refusé, rien n'est lancé ; une pile dont la base existe déjà mais dont la
+# copie est introuvable (mauvaise racine) est refusée : aucune clé n'est créée pour elle.
 memo_cles="$HANGAR_RACINE/.piles/$p/keys.json"
 if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
   mkdir -p "$DEPLOIEMENT/secrets"
@@ -69,6 +70,9 @@ if [[ ! -f "$DEPLOIEMENT/secrets/keys.json" ]]; then
     # cp garde les droits de la copie (600) : le fichier repris doit être lisible par l'utilisateur du conteneur (0644).
     ( umask 022; cp "$memo_cles" "$DEPLOIEMENT/secrets/keys.json"; chmod 0644 "$DEPLOIEMENT/secrets/keys.json" )
     info "secrets/keys.json repris de la pile $p ($memo_cles)"
+  elif docker volume inspect "${p}_postgres" >/dev/null 2>&1; then
+    # Pile existante (sa base est gardée) sans son fichier de clés : de nouvelles clés rendraient ses secrets illisibles.
+    echec "pile $p existante (volume ${p}_postgres) sans son fichier de clés ($memo_cles ; HANGAR_RACINE=$HANGAR_RACINE ?) : aucune clé créée. Rien n'a été lancé"
   else
     cle() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
     ( umask 022; printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}, {"id": "k2", "key": "%s"}]}\n' "$(cle)" "$(cle)" \

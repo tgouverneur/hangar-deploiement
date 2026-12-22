@@ -7,11 +7,15 @@ set -euo pipefail
 OUTILS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOIEMENT="$(cd "$OUTILS/.." && pwd)"
 # Racine de tous les dépôts (dossier de travail). Par défaut : le dossier qui contient le dépôt hangar-deploiement
-# (../lots/<lot>/hangar-deploiement -> on remonte jusqu'à trouver hangar-analysis).
+# (../lots/<lot>/hangar-deploiement, ../lots/<étape>/<lot>/hangar-deploiement… -> on remonte, jusqu'à 5 niveaux, jusqu'à
+# trouver hangar-analysis ; sinon le dossier parent). Étape 7 : à trois niveaux sous lots/, la racine n'était pas trouvée et
+# installer.sh créait un nouveau fichier de clés pour une pile existante (secrets illisibles).
 if [[ -z "${HANGAR_RACINE:-}" ]]; then
   HANGAR_RACINE="$(cd "$DEPLOIEMENT/.." && pwd)"
-  for _r in "$HANGAR_RACINE" "$HANGAR_RACINE/.." "$HANGAR_RACINE/../.."; do
+  _r="$HANGAR_RACINE"
+  for _ in 1 2 3 4 5; do
     if [[ -d "$_r/hangar-analysis" ]]; then HANGAR_RACINE="$(cd "$_r" && pwd)"; break; fi
+    _r="$_r/.."
   done
 fi
 export HANGAR_RACINE
