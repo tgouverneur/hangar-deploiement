@@ -47,6 +47,9 @@
 #    tables de la liste fermée de RG-STOCKAGE-112 sont écrites (pg_stat_user_tables), signal de vie des deux instances,
 #    verrous et mesures écrits ; création refusée par les deux ; backend-2 arrêté proprement, vu arrêté, relancé pendant le
 #    gel, il rejoint la grappe ; gel levé, création réussie.
+# 2 quattuordecies. traitements-gel.py (rattrapage F, TRAITEMENTS, Q-TRAITEMENTS-006, cas T62), depuis l'hôte : tâche qui dure
+#    lancée, grappe gelée : sa fin (résultat, date) enregistrée et lue des deux instances pendant le gel, jamais
+#    « interrupted » (même au-delà du délai de battement) ; au dégel, ni « interrupted » ni relancée ; relancée ensuite, finie.
 # 3. arret.py, par le répartiteur : 8 lecteurs et 3 écrivains pendant `docker stop` (arrêt propre) de backend-1 :
 #    aucune requête perdue, session gardée ; l'instance est relancée ensuite.
 # Comptes : ceux de la démonstration ([demo]) ; mot de passe administrateur : HANGAR_ADMIN_PASSWORD (.env).
@@ -80,6 +83,7 @@ python3 -I "$ici/stockage-re.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP
 for b in backend-1 backend-2; do
   attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"
 done
+python3 -I "$ici/traitements-gel.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : état des tâches pendant le gel (TRAITEMENTS) en défaut"
 python3 -I "$ici/reprise.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : reprise après arrêt brutal en défaut"
 for b in backend-1 backend-2; do
   attendre 120 docker exec "${p}-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" || echec "$b ne revient pas"
