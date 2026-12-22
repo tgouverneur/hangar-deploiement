@@ -32,4 +32,4 @@ X-XSRF-TOKEN: {{xsrf}}
 }
 HTTP 200
 [Asserts]
-jsonpath "$.active" count == 4
+jsonpath "$.active" count == 5
