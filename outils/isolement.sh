@@ -111,9 +111,9 @@ services = json.load(sys.stdin).get("services", {})
 for nom in sys.argv[1:]:
     s = services.get(nom)
     if s is None:
-        print(f"docker-compose.yml : service d’essai « {nom} » absent (Q-COQUILLE-009)"); continue
+        print(f"docker-compose.yml : service « {nom} » absent (essai de Q-COQUILLE-009)"); continue
     if s.get("ports"):
-        print(f"docker-compose.yml : « {nom} » publie un port sur l’hôte (joignable par l’application seule)")
+        print(f"docker-compose.yml : « {nom} » publie un port sur la machine hôte (joignable par les serveurs seuls)")
     reseaux = sorted((s.get("networks") or {}).keys())
     if reseaux != ["interne"]:
         print(f"docker-compose.yml : « {nom} » branché sur {reseaux} (seul « interne » permis : aucune sortie)")
