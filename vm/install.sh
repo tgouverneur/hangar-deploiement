@@ -110,7 +110,7 @@ OPT_VERSIONS_URL="" OPT_PROXY="" OPT_PURGE=0 OPT_FORCE=0 OPT_YES=0 OPT_REQ_BY=""
 parse_args() {
   while (($#)); do
     case "$1" in
-      install|update|rollback|backup|status|uninstall|help|render)
+      install|update|rollback|backup|status|uninstall|help|render|recover)
         [[ -z $ACTION ]] || { usage; exit 2; }
         ACTION=$1 ;;
       --hostname) OPT_HOSTNAME=${2:?}; shift ;;
@@ -768,6 +768,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+ExecStartPre=-$OPT/bin/install.sh recover
 ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d --wait --wait-timeout 1800
 ExecStop=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml down
 TimeoutStartSec=1860
@@ -879,6 +880,8 @@ backup_now() { # <version> ; la pile tourne (au moins PostgreSQL). Écrit le dos
     BACKUP_ERROR="not enough space in $BACKUP_ROOT ($((free_kb / 1024)) MB free, about $(( (size_kb + size_kb / 5) / 1024 + 100 )) MB needed)"
     return 1
   fi
+  # Écrite à côté (.partial) puis renommée : une sauvegarde interrompue (machine arrêtée) n'est jamais prise pour bonne.
+  local final=$dir; dir=$dir.partial
   ( umask 077; mkdir "$dir" )
   if ! compose exec -T postgres pg_dump -U hangar -d hangar -Fc > "$dir/database.dump" 2>> "$LOG_FILE" || [[ ! -s $dir/database.dump ]]; then
     BACKUP_ERROR="the database dump failed"
@@ -910,7 +913,8 @@ PY
     rm -rf "$dir"; return 1
   fi
   chmod -R go-rwx "$dir"
-  BACKUP_DIR=$dir
+  mv "$dir" "$final"
+  BACKUP_DIR=$final
 }
 
 check_backup() { # <dossier> : sommes du manifeste
@@ -930,12 +934,12 @@ PY
 
 prune_backups() {
   local all=() i
-  mapfile -t all < <(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '*Z-*' | sort -r)
+  mapfile -t all < <(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '*Z-*' ! -name '*.partial' | sort -r)
   for ((i = BACKUPS_KEPT; i < ${#all[@]}; i++)); do rm -rf "${all[$i]}"; log "backup removed: ${all[$i]}"; done
 }
 
 latest_backup_of() { # <version>
-  find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name "*Z-$1" 2>/dev/null | sort | tail -1
+  find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name "*Z-$1" -exec test -f {}/manifest.json \; -print 2>/dev/null | sort | tail -1
 }
 
 # Restaure une sauvegarde et démarre la version qu'elle décrit (RG-INSTALLATION-027, -028).
@@ -1214,6 +1218,35 @@ do_rollback() {
   exit 4
 }
 
+# Au démarrage de hangar.service (ExecStartPre) : une mise à jour interrompue par l'arrêt de la machine ne laisse ni la page
+# de maintenance, ni un état « en cours » sans fin, ni une sauvegarde à moitié écrite. Rien à faire si un installeur tourne.
+do_recover() {
+  need_root
+  load_conf || exit 0
+  apply_options
+  exec 9>>"$LOCK_FILE"
+  flock -n 9 || exit 0
+  maintenance_off
+  find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '*.partial' -exec rm -rf {} + 2>/dev/null || true
+  local st=$DATA_DIR/hangar/update/status.json cur
+  cur=$(installed_version) || exit 0
+  [[ -f $st ]] || exit 0
+  python3 -I - "$st" "$cur" <<'PY' || true
+import json, os, sys, datetime
+path, cur = sys.argv[1:3]
+d = json.load(open(path, encoding="utf-8"))
+if d.get("state") in ("backing-up", "updating", "checking"):
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kept = cur == d.get("fromVersion")
+    d.update(state="rolled-back" if kept else "failed", updatedAt=now, finishedAt=now,
+             detail=f"The update was interrupted: the machine stopped during the update. Hangar {cur} was started"
+                    + (" without change." if kept else "; check it with 'install.sh status' and see the upgrade guide."))
+    tmp = path + ".tmp"
+    json.dump(d, open(tmp, "w"), indent=2); os.chmod(tmp, 0o644); os.replace(tmp, path)
+PY
+  exit 0
+}
+
 do_backup() {
   need_root; open_log; lock
   load_conf || die 1 "Hangar is not installed."
@@ -1280,6 +1313,7 @@ main() {
     status) do_status ;;
     uninstall) do_uninstall ;;
     render) do_render ;;
+    recover) do_recover ;;
   esac
 }
 

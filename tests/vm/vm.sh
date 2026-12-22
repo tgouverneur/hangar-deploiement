@@ -5,6 +5,8 @@
 #   tests/vm/vm.sh ssh [commande…]                       commande en root dans la VM (sans commande : shell)
 #   tests/vm/vm.sh copier <fichier local> <chemin VM>    dépose un fichier dans la VM
 #   tests/vm/vm.sh redemarrer                            redémarre la VM (le disque est gardé) et attend SSH
+#   tests/vm/vm.sh relancer [--memoire Mo] [--cpus n]    relance qemu sur le disque existant (VM arrêtée net, par exemple
+#                                                        processus qemu tué) et attend SSH
 #   tests/vm/vm.sh arreter                               arrête la VM et supprime son disque et sa clé
 #   tests/vm/vm.sh etat
 #
@@ -103,6 +105,14 @@ EOF
   copier)
     [[ $# -eq 2 ]] || echec "usage : vm.sh copier <local> <chemin VM>"
     ssh_vm "sudo -n tee $(printf '%q' "$2") >/dev/null" < "$1"
+    ;;
+  relancer)
+    [[ -f "$ETAT/disque.qcow2" ]] || echec "aucun disque de VM d'essai ($ETAT)"
+    [[ -f "$ETAT/qemu.pid" ]] && kill -0 "$(cat "$ETAT/qemu.pid")" 2>/dev/null && echec "la VM d'essai tourne déjà"
+    while (($#)); do case "$1" in --memoire) printf '%s\n' "$2" > "$ETAT/memoire"; shift ;; --cpus) printf '%s\n' "$2" > "$ETAT/cpus"; shift ;; *) echec "option inconnue : $1" ;; esac; shift; done
+    lancer_qemu
+    attendre_ssh 1200
+    ok "VM relancée sur son disque"
     ;;
   redemarrer)
     ssh_vm sudo -n systemctl reboot || true
