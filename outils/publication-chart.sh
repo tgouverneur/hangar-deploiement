@@ -30,14 +30,14 @@ done
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || echec "usage : publication-chart.sh <X.Y.Z> [--registre oci://hôte/chemin] [--sortie dossier]"
 CHART="$DEPLOIEMENT/chart/hangar"
 [[ -f "$CHART/Chart.yaml" ]] || echec "chart introuvable : $CHART"
+if [[ -n "$(git -C "$DEPLOIEMENT" status --porcelain -- chart/)" ]]; then
+  echec "modifications non commitées sous chart/ : le chart publié doit être celui d'un commit. Rien n'est empaqueté"
+fi
 SORTIE="${SORTIE:-$HANGAR_RACINE/.publication/$version}"
 mkdir -p "$SORTIE"
 SORTIE="$(cd "$SORTIE" && pwd)"
 paquet="$SORTIE/hangar-$version.tgz"
 
-if [[ -n "$(git -C "$DEPLOIEMENT" status --porcelain -- chart/)" ]]; then
-  echec "modifications non commitées sous chart/ : le chart publié doit être celui d'un commit. Rien n'est empaqueté"
-fi
 [[ ! -e "$paquet" ]] || echec "la version $version est déjà empaquetée ($paquet) : une version publiée ne change jamais"
 
 # Le conteneur helm (sans helm local) ne voit que le dossier courant : la racine contient le chart et la sortie.
