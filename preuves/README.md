@@ -57,6 +57,7 @@ servis par les deux instances (`F-FORMATS-010`).
   les deux instances, dégel, tâche lancée une fois (journal de tâche lu par l'API des journaux), mesures recomptées lues par
   l'API du stockage, entrée retirée de la file, contrôle sain. Jusqu'à deux fois le cache du contrôle (5 min) : ~12 min.
 - **Serveur TLS d'essai** (Q-COQUILLE-009) : service `serveur-tls` de la pile, joignable par les serveurs seuls :
-  `https://serveur-tls` (443) et `ldaps://serveur-tls` (636, sans port : RG-COQUILLE-086), certificat autosigné généré à chaque
-  démarrage (CN et nom alternatif `serveur-tls`, organisation « Hangar essai ») ; les preuves des certificats distants
+  `https://serveur-tls` (443) et `ldaps://serveur-tls` (636, sans port : RG-COQUILLE-086), certificats autosignés générés à
+  chaque démarrage (CN et nom alternatif `serveur-tls`, organisation « Hangar essai », unité « HTTPS » sur 443 et « LDAPS »
+  sur 636 : `ldaps://serveur-tls` sans port rend l'unité LDAPS) ; les preuves des certificats distants
   (F-COQUILLE-033, F-SECURITE-024, -029) le lisent par l'API, l'approuvent puis le retirent du magasin de confiance.

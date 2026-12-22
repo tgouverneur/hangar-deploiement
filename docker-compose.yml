@@ -238,8 +238,8 @@ services:
       timeout: 4s
       retries: 12
 
-  # Serveur TLS d'essai (Q-COQUILLE-009, comme D-027) : certificat autosigné généré à chaque démarrage pour l'essai
-  # (serveur-tls/entree.sh) ; répond en HTTPS (https://serveur-tls, 443) et en LDAPS (ldaps://serveur-tls, 636, TLS terminé
+  # Serveur TLS d'essai (Q-COQUILLE-009, comme D-027) : certificats autosignés générés à chaque démarrage pour l'essai
+  # (serveur-tls/entree.sh ; CN serveur-tls, unité HTTPS pour 443, LDAPS pour 636) ; répond en HTTPS (https://serveur-tls, 443) et en LDAPS (ldaps://serveur-tls, 636, TLS terminé
   # ici et relayé à l'annuaire d'essai openldap:389, qui reste en LDAP). Joignable par l'application seule : réseau
   # « interne » uniquement (sans route vers l'extérieur), aucun port publié ([isolement] le contrôle). Sert à lire un vrai
   # certificat distant et à l'approuver (F-COQUILLE-033, F-SECURITE-024, F-SECURITE-029).

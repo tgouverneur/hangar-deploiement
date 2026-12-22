@@ -3,7 +3,8 @@
 # l'essai, et n'a aucune sortie. Lancé seul sur un réseau Docker interne (aucune route vers l'extérieur), avec l'image et
 # la configuration de la pile, et un annuaire d'essai (image OpenLDAP de la pile, en LDAP, alias « openldap ») :
 #   - https://serveur-tls/ répond 200 ; sans -k (certificat non approuvé), la connexion est refusée ;
-#   - le certificat présenté sur 443 et sur 636 est le même : nom commun et nom alternatif « serveur-tls », autosigné ;
+#   - 443 et 636 présentent chacun leur certificat autosigné (unités HTTPS et LDAPS), nom commun et nom alternatif
+#     « serveur-tls » : on sait quel port a été lu (RG-COQUILLE-086) ;
 #   - ldaps://serveur-tls (636) répond en LDAP sur TLS : ldapsearch lit les namingContexts de l'annuaire d'essai ;
 #   - un nouveau démarrage génère un nouveau certificat (aucun certificat ni clé dans le dépôt) ;
 #   - depuis le serveur lui-même, aucune connexion vers l'extérieur ;
@@ -48,15 +49,21 @@ if client curl -sS -o /dev/null -m 5 https://serveur-tls/ 2>/dev/null; then
 else ok "HTTPS sans -k : certificat refusé par le client (autosigné, non approuvé)"; fi
 
 c443="$(certificat 443)"; c636="$(certificat 636)"
-grep -q 'subject=CN *= *serveur-tls' <<<"$c443" && ok "443 : sujet CN=serveur-tls" \
-  || { erreur "443 : sujet inattendu : $(grep subject <<<"$c443")"; fautes=$((fautes + 1)); }
-grep -q 'DNS:serveur-tls' <<<"$c443" && ok "443 : nom alternatif DNS:serveur-tls" \
-  || { erreur "443 : nom alternatif absent"; fautes=$((fautes + 1)); }
-attendu "autosigné (émetteur = sujet)" "$(sed -n 's/^issuer=//p' <<<"$c443")" "$(sed -n 's/^subject=//p' <<<"$c443")"
+for port in 443:HTTPS 636:LDAPS; do
+  c="$c443"; [[ "${port%:*}" == 636 ]] && c="$c636"
+  grep -qE "subject=CN *= *serveur-tls, *O *= *Hangar essai, *OU *= *${port#*:}$" <<<"$c" \
+    && ok "${port%:*} : sujet CN=serveur-tls, O=Hangar essai, OU=${port#*:}" \
+    || { erreur "${port%:*} : sujet inattendu : « $(grep subject= <<<"$c") »"; fautes=$((fautes + 1)); }
+  grep -q 'DNS:serveur-tls' <<<"$c" && ok "${port%:*} : nom alternatif DNS:serveur-tls" \
+    || { erreur "${port%:*} : nom alternatif absent"; fautes=$((fautes + 1)); }
+  attendu "${port%:*} : autosigné (émetteur = sujet)" "$(sed -n 's/^issuer=//p' <<<"$c")" "$(sed -n 's/^subject=//p' <<<"$c")"
+done
 e443="$(sed -n 's/^sha256 Fingerprint=//Ip' <<<"$c443")"; e636="$(sed -n 's/^sha256 Fingerprint=//Ip' <<<"$c636")"
 [[ -n "$e443" ]] || { erreur "443 : aucun certificat lu"; fautes=$((fautes + 1)); }
 [[ -n "$e636" ]] || { erreur "636 : aucun certificat lu (LDAPS ne répond pas)"; fautes=$((fautes + 1)); }
-attendu "636 (LDAPS) : même certificat que 443" "$e636" "$e443"
+if [[ -n "$e636" && "$e636" == "$e443" ]]; then
+  erreur "443 et 636 présentent le même certificat : le port lu ne se distingue pas"; fautes=$((fautes + 1))
+elif [[ -n "$e636" ]]; then ok "636 (LDAPS) : certificat distinct de celui de 443"; fi
 
 # LDAPS de bout en bout : ldapsearch (image de l'annuaire) sur ldaps://serveur-tls, sans port (636).
 attendre 60 docker exec "$id-ldap" ldapsearch -x -H ldap://127.0.0.1:389 -b '' -s base namingContexts \
