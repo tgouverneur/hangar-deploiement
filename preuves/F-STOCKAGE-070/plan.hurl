@@ -3,8 +3,8 @@
 # pile ; son fichier stocké (<préfixe>/content/<2>/<id>.json et .bytes) est retiré directement dans MinIO, hors de Hangar
 # (variable minio, signature S3). « Prepare repair plan », bornée à ce dépôt et aux 30 dernières minutes, prépare un plan
 # (planReady, résumé : 1 plan, 1 dépôt) sans rien changer ; « Apply repair plans » réussit et garde la fiche (signalée, pas
-# effacée) : le fichier reste listé dans l'arbre du dépôt. La branche « fichier sans fiche » (fiche recréée) demande d'effacer
-# une fiche en base : jouée à la main par la vérification (livraison.md), pas ici.
+# effacée) : le fichier reste listé dans l'arbre du dépôt. La branche « fichier sans fiche » (fiche recréée avec son composant,
+# RG-FORMATS-109) demande d'effacer une fiche en base : scénario exigences/X-002/reparation-rf.py (fichier x002).
 # Les deux tâches sont uniques (singleton) : celles de la démonstration ([demo], qui précède le rejeu) sont remplacées le
 # temps de la preuve, puis recréées avec les réglages de la démonstration (demo-raw, 30 dernières minutes).
 POST {{base}}/api/v1/session
