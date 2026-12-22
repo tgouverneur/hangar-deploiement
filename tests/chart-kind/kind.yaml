@@ -1,0 +1,21 @@
+# Cluster d'essai du chart (outils/essai-chart-kind.sh) : un nœud de contrôle, qui porte le contrôleur Ingress, et deux
+# nœuds de travail (répliques réparties). L'Ingress n'est joignable que depuis le poste (127.0.0.1).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 28080
+        listenAddress: 127.0.0.1
+      - containerPort: 443
+        hostPort: 28443
+        listenAddress: 127.0.0.1
+  - role: worker
+  - role: worker

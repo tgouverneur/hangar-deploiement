@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# [publication-locale] Essai local du pipeline de publication (RG-INSTALLATION-034, F-INSTALLATION-027) : les mêmes étapes
+# que le workflow (publication/*.sh), contre un registre local et un dossier de sortie ; rien n'est publié (D-034).
+#
+#   outils/publication-locale.sh <X.Y.Z> [--backend d] [--frontend d] [--site d] [--sortie d] [--minimum-from X.Y.Z]
+#                                [--adresse-site https://10.0.2.2:5443]   (adresse du site vue des clients ; défaut 127.0.0.1)
+#   outils/publication-locale.sh servir   [--sortie d]     sert le site construit en HTTPS sur 127.0.0.1:5443
+#   outils/publication-locale.sh arreter  [--sortie d]     arrête le registre et le site locaux (les fichiers restent)
+#
+# Sortie (défaut <racine>/.publication) : <X.Y.Z>/ (images.json, chart, install.sh et sa somme), versions.json (le fichier
+# des versions de l'essai, une entrée par version), site/ (le site construit), tls/ (autorité et certificat d'essai du
+# registre et du site, pour 127.0.0.1, localhost et 10.0.2.2, l'hôte vu d'une VM qemu).
+# Registre local : conteneur hangar-publication-registre (registry:2.8.3), 127.0.0.1:5000, TLS. Les références des images
+# portent 127.0.0.1:5000 ; une VM d'essai les tire par --registry 10.0.2.2:5000.
+# Refus (code 1, rien n'est construit) : un dépôt (hangar-deploiement, backend, frontend, site) avec des modifications non
+# commitées ; une version déjà dans le fichier des versions de l'essai.
+# Accès extérieurs : seulement ceux de la construction des images (D-007 : Maven Central, registre npm, images de base).
+. "$(dirname "$0")/../publication/commun.sh"
+
+REGISTRE_IMAGE="registry:2.8.3"
+REGISTRE_PORT=5000
+SITE_PORT=5443
+SORTIE="$HANGAR_RACINE/.publication"
+BACKEND="$HANGAR_RACINE/hangar-backend"; FRONTEND="$HANGAR_RACINE/hangar-frontend"; SITE="$HANGAR_RACINE/hangar-site"
+MINIMUM=""; ADRESSE_SITE=""
+
+action="${1:-}"; shift || true
+while (($#)); do
+  case "$1" in
+    --backend) BACKEND="$2"; shift ;;
+    --frontend) FRONTEND="$2"; shift ;;
+    --site) SITE="$2"; shift ;;
+    --sortie) SORTIE="$2"; shift ;;
+    --minimum-from) MINIMUM="$2"; shift ;;
+    --adresse-site) ADRESSE_SITE="$2"; shift ;;
+    *) echec "option inconnue : $1" ;;
+  esac
+  shift
+done
+mkdir -p "$SORTIE"; SORTIE="$(cd "$SORTIE" && pwd)"
+TLS="$SORTIE/tls"
+# Adresse du site écrite dans le fichier des versions et l'installeur : celle que verront les clients (une VM qemu voit
+# l'hôte à 10.0.2.2). Le site est toujours servi sur 127.0.0.1:5443 ; le certificat d'essai couvre les deux adresses.
+ADRESSE_SITE="${ADRESSE_SITE:-https://127.0.0.1:$SITE_PORT}"
+LOCAL_SITE="https://127.0.0.1:$SITE_PORT"
+
+certificats() {
+  [[ -f "$TLS/serveur.pem" ]] && return 0
+  mkdir -p "$TLS"; chmod 700 "$TLS"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj "/CN=Hangar essai local CA" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+    -keyout "$TLS/ca.key" -out "$TLS/ca.pem" 2>/dev/null
+  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=127.0.0.1" \
+    -keyout "$TLS/serveur.key" -out "$TLS/serveur.csr" 2>/dev/null
+  printf 'subjectAltName=IP:127.0.0.1,IP:10.0.2.2,DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$TLS/ext.cnf"
+  openssl x509 -req -in "$TLS/serveur.csr" -CA "$TLS/ca.pem" -CAkey "$TLS/ca.key" -CAcreateserial -days 30 \
+    -extfile "$TLS/ext.cnf" -out "$TLS/serveur.pem" 2>/dev/null
+  chmod 644 "$TLS/serveur.key" "$TLS/serveur.pem" "$TLS/ca.pem"   # lus par les conteneurs (autre uid) ; essai seulement
+  rm -f "$TLS/serveur.csr" "$TLS/ext.cnf"
+}
+
+registre() {
+  certificats
+  if [[ "$(docker inspect -f '{{.State.Running}}' hangar-publication-registre 2>/dev/null)" != true ]]; then
+    docker rm -f hangar-publication-registre >/dev/null 2>&1 || true
+    docker run -d --name hangar-publication-registre --restart unless-stopped \
+      -p "127.0.0.1:$REGISTRE_PORT:5000" -v hangar-publication-registre:/var/lib/registry -v "$TLS:/certs:ro" \
+      -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/serveur.pem -e REGISTRY_HTTP_TLS_KEY=/certs/serveur.key \
+      "$REGISTRE_IMAGE" >/dev/null
+    attendre 30 curl -fsS --cacert "$TLS/ca.pem" "https://127.0.0.1:$REGISTRE_PORT/v2/" || echec "registre local injoignable"
+    info "registre local : https://127.0.0.1:$REGISTRE_PORT ($REGISTRE_IMAGE)"
+  fi
+}
+
+servir() {
+  certificats
+  [[ -d "$SORTIE/site" ]] || echec "aucun site construit dans $SORTIE/site"
+  docker rm -f hangar-publication-site >/dev/null 2>&1 || true
+  cat > "$TLS/site.conf" <<'EOF'
+server {
+  listen 5443 ssl;
+  ssl_certificate /certs/serveur.pem;
+  ssl_certificate_key /certs/serveur.key;
+  root /site;
+  types { text/markdown md; text/plain txt sh sha256; application/json json; }
+  location / { try_files $uri $uri/index.html $uri.html =404; }
+}
+EOF
+  docker run -d --name hangar-publication-site -p "127.0.0.1:$SITE_PORT:5443" -v "$SORTIE/site:/site:ro" \
+    -v "$TLS:/certs:ro" -v "$TLS/site.conf:/etc/nginx/conf.d/default.conf:ro" "$IMG_NGINX" >/dev/null
+  attendre 30 curl -fsS --cacert "$TLS/ca.pem" -o /dev/null "$LOCAL_SITE/releases/versions.json" || echec "site local injoignable"
+  ok "site de l'essai : $LOCAL_SITE/ (fichier des versions : $LOCAL_SITE/releases/versions.json)"
+}
+
+case "$action" in
+  servir) servir; exit 0 ;;
+  arreter)
+    docker rm -f hangar-publication-site hangar-publication-registre >/dev/null 2>&1 || true
+    ok "registre et site locaux arrêtés (fichiers gardés dans $SORTIE, volume hangar-publication-registre gardé)"
+    exit 0 ;;
+esac
+
+version="$action"
+est_version "$version" || echec "usage : publication-locale.sh <X.Y.Z> | servir | arreter [options]"
+# Refus avant toute construction.
+for depot in "$DEPLOIEMENT" "$BACKEND" "$FRONTEND" $([[ -d "$SITE/.git" ]] && echo "$SITE"); do
+  [[ -d "$depot/.git" || -f "$depot/.git" ]] || echec "$depot n'est pas un dépôt git"
+  [[ -z "$(git -C "$depot" status --porcelain --untracked-files=no)" ]] || echec "$depot a des modifications non commitées : rien n'est construit"
+done
+if [[ -f "$SORTIE/versions.json" ]] && python3 -I -c 'import json,sys; sys.exit(0 if any(r["version"]==sys.argv[2] for r in json.load(open(sys.argv[1]))["releases"]) else 1)' "$SORTIE/versions.json" "$version"; then
+  echec "la version $version est déjà dans $SORTIE/versions.json : rien n'est construit"
+fi
+[[ -n "$MINIMUM" ]] && { est_version "$MINIMUM" || echec "--minimum-from : X.Y.Z attendu"; }
+
+debut=$(date +%s)
+D="$SORTIE/$version"; rm -rf "$D"; mkdir -p "$D"
+registre
+"$PUBLICATION/images.sh" "$version" --registre "127.0.0.1:$REGISTRE_PORT" --sortie "$D" --backend "$BACKEND" --frontend "$FRONTEND"
+"$PUBLICATION/chart.sh" "$version" --registre "127.0.0.1:$REGISTRE_PORT" --sortie "$D" --ca-file "$TLS/ca.pem"
+"$PUBLICATION/installeur.sh" "$version" --sortie "$D" --versions-url "$ADRESSE_SITE/releases/versions.json"
+args=(--fichier "$SORTIE/versions.json" --version "$version" --images "$D/images.json"
+      --installeur-url "$ADRESSE_SITE/releases/$version/install.sh" --installeur-sha256 "$(cut -d' ' -f1 "$D/install.sh.sha256")"
+      --notes "$ADRESSE_SITE/releases/$version")
+[[ -f "$D/chart.json" ]] && args+=(--chart "$D/chart.json")
+[[ -n "$MINIMUM" ]] && args+=(--minimum-from "$MINIMUM")
+"$PUBLICATION/fichier-versions.sh" ajouter "${args[@]}"
+"$PUBLICATION/site.sh" "$version" --sortie "$SORTIE/site" --publication "$D" --versions "$SORTIE/versions.json" --site "$SITE" \
+  --frontend "$FRONTEND" --adresse-site "$ADRESSE_SITE"
+ok "publication locale de $version en $(( $(date +%s) - debut )) s : $D ; fichier des versions $SORTIE/versions.json ; rien n'a été publié (D-034)"

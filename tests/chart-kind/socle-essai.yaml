@@ -1,0 +1,67 @@
+# Pour l'essai seulement (spec INSTALLATION § 8, R-I-22) : PostgreSQL 17.5 et MinIO à côté du chart, qui ne les pose
+# jamais (D-030). Mots de passe : Secrets créés par outils/essai-chart-kind.sh, tirés au hasard, jamais affichés.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17.5
+          env:
+            - { name: POSTGRES_DB, value: hangar }
+            - { name: POSTGRES_USER, value: hangar }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: hangar-db, key: password } }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "hangar", "-d", "hangar"] }
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: minio } }
+  template:
+    metadata: { labels: { app: minio } }
+    spec:
+      containers:
+        - name: minio
+          # D-015 : l'image de MinIO de la pile.
+          image: bitnamilegacy/minio:2025.4.22
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom: { secretKeyRef: { name: hangar-s3, key: accessKey } }
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: hangar-s3, key: secretKey } }
+            - { name: MINIO_DEFAULT_BUCKETS, value: hangar }
+            - { name: MINIO_UPDATE, value: "off" }
+            - { name: MINIO_CALLHOME_ENABLE, value: "off" }
+          ports: [{ containerPort: 9000 }]
+          readinessProbe:
+            httpGet: { path: /minio/health/live, port: 9000 }
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+spec:
+  selector: { app: minio }
+  ports: [{ port: 9000 }]

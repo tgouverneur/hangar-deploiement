@@ -1,0 +1,2 @@
+{{- /* Refusals with the message of the rule (RG-INSTALLATION-001, -003, -004, -006, -007): nothing is created if one fails. */ -}}
+{{- include "hangar.validate" . -}}

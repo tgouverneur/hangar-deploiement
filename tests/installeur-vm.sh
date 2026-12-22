@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Essai rapide, sans VM ni réseau, de l'installeur VM et du pipeline de publication (joué par outils/controler.sh deploiement).
+# L'essai complet sur une VM Debian vierge est tests/vm/ (vm.sh, versions-essai.sh ; OUTILS.md, [installeur-vm]).
+#   - shellcheck de vm/install.sh, publication/*.sh, tests/vm/*.sh (hors de la liste du contrôle ordinaire) ;
+#   - install.sh : aide et code 2, refus sans root (RG-INSTALLATION-013), choix de version, minimumFrom et refus
+#     (RG-INSTALLATION-024, -025), image sans empreinte refusée (RG-INSTALLATION-031), demande de mise à jour falsifiée ;
+#   - fichier-versions.sh : ajout, refus d'une version déjà présente, fichier mal formé refusé ;
+#   - installeur.sh : marquage de la version et somme ; garde de publication (D-034).
+set -euo pipefail
+ICI="$(cd "$(dirname "$0")" && pwd)"
+D="$(cd "$ICI/.." && pwd)"
+. "$D/outils/lib.sh"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+r=0
+bon()  { ok "$1"; }
+faux() { erreur "$1"; r=1; }
+attendu() { # <libellé> <code attendu> <motif attendu dans la sortie> -- commande…
+  local lib="$1" code="$2" motif="$3"; shift 4
+  local out c=0
+  out="$("$@" 2>&1)" || c=$?
+  if [[ "$c" == "$code" ]] && grep -qE -- "$motif" <<<"$out"; then bon "$lib"; else faux "$lib (code $c, sortie : ${out:0:300})"; fi
+}
+
+docker run --rm -v "$D:/d:ro" -w /d "$IMG_SHELLCHECK" -x -S warning vm/install.sh publication/*.sh tests/vm/*.sh \
+  && bon "shellcheck vm/, publication/, tests/vm/" || faux "shellcheck vm/, publication/, tests/vm/"
+
+I="$D/vm/install.sh"
+attendu "aide : code 0" 0 "^Hangar installer" -- bash "$I" help
+attendu "action inconnue : aide, code 2" 2 "Unknown option or action: frobnicate" -- bash "$I" frobnicate
+attendu "option inconnue : code 2" 2 "Unknown option or action: --nope" -- bash "$I" status --nope
+if [[ "$(id -u)" -ne 0 ]]; then
+  attendu "sans root : refus, code 1" 1 "^Failed: Run this installer as root \(sudo\)\.$" -- bash "$I" install --yes
+fi
+attendu "lu sur l'entrée standard sans action : install (refus sans root ou contrôles)" 1 "Failed:" -- bash -c "bash < '$I'"
+
+# Fichier des versions d'essai : 1.0.0, 1.1.0, 1.2.0 (minimumFrom 1.1.0), 1.3.0 sans empreinte.
+dg() { printf 'sha256:%064d' "$1"; }
+cat > "$T/versions.json" <<EOF
+{"schemaVersion": 1, "latest": "1.2.0", "releases": [
+ {"version": "1.0.0", "minimumFrom": "1.0.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.0.0", "digest": "$(dg 1)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.0.0", "digest": "$(dg 2)"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "$(dg 3)"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "$(dg 4)"}}},
+ {"version": "1.1.0", "minimumFrom": "1.0.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.1.0", "digest": "$(dg 5)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.1.0", "digest": "$(dg 2)"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "$(dg 3)"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "$(dg 4)"}}},
+ {"version": "1.2.0", "minimumFrom": "1.1.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.2.0", "digest": "$(dg 6)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.2.0", "digest": "$(dg 2)"}, "postgres": {"reference": "reg.example.org/hangar/postgres:18.1", "digest": "$(dg 7)"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "$(dg 4)"}}},
+ {"version": "1.3.0-rc.1", "minimumFrom": "1.0.0", "images": {}},
+ {"version": "1.4.0", "channel": "beta", "minimumFrom": "1.0.0", "images": {}}
+]}
+EOF
+resolve() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; VERSIONS_JSON="$2"; shift 2; resolve_release "$@"' _ "$I" "$T/versions.json" "$@"; }
+attendu "dernière version stable choisie (préversion et canal beta ignorés)" 0 "^VERSION=1\.2\.0" -- resolve "" "" ""
+attendu "images tirées par empreinte" 0 "IMG_BACKEND=reg\.example\.org/hangar/hangar-backend@$(dg 6)" -- resolve "" "" ""
+attendu "registre remplacé (--registry)" 0 "IMG_FRONTEND=10\.0\.2\.2:5000/hangar/hangar-frontend@" -- resolve "" "1.1.0" "10.0.2.2:5000"
+attendu "version majeure de PostgreSQL lue" 0 "POSTGRES_MAJOR=18" -- resolve "" "1.2.0" ""
+attendu "saut au-dessus de minimumFrom refusé (RG-INSTALLATION-025)" 1 "^Update to 1\.1\.0 first\.$" -- resolve "1.0.0" "1.2.0" ""
+attendu "mise à jour vers la même version refusée" 1 "^Hangar 1\.1\.0 is already installed\.$" -- resolve "1.1.0" "1.1.0" ""
+attendu "retour vers une version plus ancienne refusé" 1 "older than the installed version" -- resolve "1.2.0" "1.1.0" ""
+attendu "version absente du fichier refusée (RG-INSTALLATION-030)" 1 "^Hangar 9\.9\.9 is not in the versions file\.$" -- resolve "1.0.0" "9.9.9" ""
+attendu "préversion jamais installée" 1 "is not in the versions file" -- resolve "" "1.3.0-rc.1" ""
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); del d["releases"][1]["images"]["backend"]["digest"]; json.dump(d,open(sys.argv[1],"w"))' "$T/versions.json"
+attendu "image sans empreinte refusée" 1 "no image 'backend' with a sha256 digest for 1\.1\.0" -- resolve "1.0.0" "1.1.0" ""
+
+# Demande de mise à jour falsifiée (R-I-19) : refusée avant toute action.
+mkdir -p "$T/data/hangar/update"
+take() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; DATA_DIR="$2"; LOG_DIR=/nonexistent; take_request; echo "$OPT_REQ_ID $OPT_TO $OPT_REQ_BY"' _ "$I" "$T/data"; }
+printf '{"id": "6f1b0a52-6d7e-4f6b-9d55-3f3b5d3f2a11", "version": "1.1.0; rm -rf /", "requestedBy": "admin", "requestedAt": "2026-12-22T10:00:00Z"}' > "$T/data/hangar/update/request.json"
+attendu "demande falsifiée (version) refusée et retirée" 1 "Refused update request: invalid request" -- take
+[[ ! -e "$T/data/hangar/update/request.json" ]] && bon "demande refusée retirée (la demande n'est jamais rejouée)" || faux "demande refusée encore là"
+printf '{"id": "6f1b0a52-6d7e-4f6b-9d55-3f3b5d3f2a11", "version": "1.1.0", "requestedBy": "admin", "requestedAt": "2026-12-22T10:00:00Z"}' > "$T/data/hangar/update/request.json"
+attendu "demande valable lue" 0 "^6f1b0a52-6d7e-4f6b-9d55-3f3b5d3f2a11 1\.1\.0 admin$" -- take
+
+# Pipeline : installeur marqué, fichier des versions, garde de publication.
+P="$D/publication"
+attendu "installeur marqué de sa version" 0 "installeur 2\.0\.0" -- "$P/installeur.sh" 2.0.0 --sortie "$T/pub/2.0.0" --versions-url https://site.example.org/releases/versions.json
+grep -q '^HANGAR_INSTALLER_VERSION="2.0.0"$' "$T/pub/2.0.0/install.sh" && grep -q '^DEFAULT_VERSIONS_URL="https://site.example.org/releases/versions.json"$' "$T/pub/2.0.0/install.sh" \
+  && bon "version et adresse du fichier des versions posées" || faux "marquage absent"
+( cd "$T/pub/2.0.0" && sha256sum -c --quiet install.sh.sha256 ) && bon "somme SHA-256 de l'installeur juste" || faux "somme fausse"
+printf '{"backend": {"reference": "reg.example.org/hangar/hangar-backend:2.0.0", "digest": "%s"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:2.0.0", "digest": "%s"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "%s"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "%s"}}' \
+  "$(dg 11)" "$(dg 12)" "$(dg 13)" "$(dg 14)" > "$T/pub/2.0.0/images.json"
+ajout=(--fichier "$T/pub/versions.json" --version 2.0.0 --images "$T/pub/2.0.0/images.json" --installeur-url https://site.example.org/releases/2.0.0/install.sh
+       --installeur-sha256 "$(cut -d' ' -f1 "$T/pub/2.0.0/install.sh.sha256")" --notes https://site.example.org/releases/2.0.0 --date 2026-12-22)
+attendu "entrée ajoutée au fichier des versions" 0 "2\.0\.0 ajoutée" -- "$P/fichier-versions.sh" ajouter "${ajout[@]}"
+attendu "fichier des versions conforme au schéma" 0 "OK" -- "$P/fichier-versions.sh" verifier "$T/pub/versions.json"
+attendu "version déjà présente refusée (jamais remplacée)" 1 "déjà dans" -- "$P/fichier-versions.sh" ajouter "${ajout[@]}"
+printf '{"schemaVersion": 2, "releases": []}' > "$T/mauvais.json"
+attendu "fichier d'un autre schemaVersion refusé" 1 "schemaVersion" -- "$P/fichier-versions.sh" verifier "$T/mauvais.json"
+attendu "installeur lit le même format (HANGAR 2.0.0)" 0 "^VERSION=2\.0\.0" -- \
+  env HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; VERSIONS_JSON="$2"; resolve_release "" "" ""' _ "$I" "$T/pub/versions.json"
+attendu "publication vers un registre extérieur coupée (D-034)" 0 "^Publishing is disabled \(D-034\)\. Nothing was sent to ghcr\.io/example\.$" -- \
+  env -u HANGAR_PUBLIER "$P/images.sh" 2.0.0 --registre ghcr.io/example --sortie "$T/pub/x"
+[[ ! -e "$T/pub/x/images.json" ]] && bon "rien construit ni poussé quand la publication est coupée" || faux "images.json écrit malgré D-034"
+
+exit "$r"

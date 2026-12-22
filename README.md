@@ -57,7 +57,7 @@ aucun secret affiché. Les essais positifs et négatifs sont datés dans `hangar
 |---|---|
 | `[espace-de-lot]` | `outils/espace-de-lot.sh <lot> <dépôt>… [--branche b] [--lecture b]` |
 | `[verifier-contrat]` | `outils/verifier-contrat.sh [--contrats d]` ; faux serveur : `outils/faux-serveur.sh lancer <module> [--port p]` |
-| `[controler]` | `outils/controler.sh <backend\|frontend\|contrats\|deploiement\|tout> [dossier]` |
+| `[controler]` | `outils/controler.sh <backend\|frontend\|contrats\|deploiement\|site\|tout> [dossier]` (`site` : copies du site identiques au chart, à l'installeur et au design system, construction, tests Playwright) |
 | `[installer]` | `outils/installer.sh [--sans-maj]` |
 | `[sante]` | `outils/sante.sh [--attente s]` |
 | `[demo]` | `outils/demo.sh [--forcer] [--verifier-seulement]` (scénario : `outils/demo/scenario.json` ; charge d'abord `outils/demo/ldap-demo.ldif` dans `openldap`, avec le compte de lecture `cn=readonly` et les mots de passe `HANGAR_LDAP_LECTURE_MOT_DE_PASSE` et `HANGAR_DEMO_LDAP_MOT_DE_PASSE` de `.env`) |
@@ -70,6 +70,58 @@ aucun secret affiché. Les essais positifs et négatifs sont datés dans `hangar
 
 `tests/*.sh` : tests de ce dépôt, joués par `outils/controler.sh deploiement` (dont l'arrêt brutal sous charge, `tests/repartiteur.sh`). `origine/` : mise en route de nexus-public
 (point de comparaison, D-007), tenue par un autre lot.
+
+## Kubernetes : le chart Helm (`chart/hangar`, X-012)
+
+Chart officiel (D-030) : serveurs et écrans à plusieurs répliques, Ingress (HTTPS en amont, D-031), mise à l'échelle,
+PostgreSQL et S3 de l'exploitant (Secrets), jeton de setup dans les journaux des serveurs. Mode d'emploi (anglais) :
+`chart/hangar/README.md` ; règles : `hangar-analysis/modules/installation/regles.md` (RG-INSTALLATION-001 à -011).
+
+| Quoi | Commande |
+|---|---|
+| contrôle sans cluster (rendu, refus avec le message de la règle) | `tests/chart.sh` (joué par `outils/controler.sh deploiement`) |
+| essai sur kind (installation, test, mise à jour sous lectures continues, échec et retour arrière, désinstallation) | `outils/verrou.sh executer pile-2 --attente 3600 -- outils/essai-chart-kind.sh` (outils dans `<racine>/.outils/`) |
+| paquet du chart et envoi OCI (étape du pipeline de publication) | `outils/publication-chart.sh <X.Y.Z> [--registre oci://…]` : registre local permis, tout autre seulement avec `HANGAR_PUBLIER=oui` (D-034 : jamais posé) |
+
+## Installer Hangar sur une VM (`vm/`, X-012, X-014, X-017)
+
+`vm/install.sh` est l'installeur livré aux exploitants (un seul fichier, textes en anglais) : sur une VM Debian 12 ou 13,
+Ubuntu 22.04 ou 24.04, il installe Docker au besoin, pose Hangar (un serveur, un jeu d'écrans), PostgreSQL et un proxy HTTPS
+(certificat auto-signé temporaire, puis celui de l'assistant de setup), en service systemd, et affiche l'adresse et le jeton de
+setup. La même commande met à jour (sauvegarde, mise à jour, contrôle de santé, retour arrière automatique), revient en
+arrière, sauvegarde, donne l'état et désinstalle. Règles : `hangar-analysis/modules/installation/regles.md`,
+RG-INSTALLATION-013 à -032.
+
+```sh
+curl -fsSL <site>/install.sh | sudo bash -s -- --hostname hangar.example.org --versions-url <site>/releases/versions.json
+sudo /opt/hangar/bin/install.sh status | update [--to X.Y.Z] | rollback | backup | uninstall [--purge]
+```
+
+Sur la VM : `/opt/hangar` (versions, liens `current` et `previous`, proxy), `/etc/hangar` (configuration, secrets, clés),
+`/var/lib/hangar` (base, données du serveur : stockage, `tls/`, `update/`), `/var/backups/hangar`, `/var/log/hangar`.
+La mise à jour demandée depuis l'écran Updates passe par `update/request.json`, pris par l'unité `hangar-update.path` ;
+l'état revient dans `update/status.json` (contrat `admin.yaml`, `UpdateRequestFile`, `UpdateStatusFile`).
+
+## Publier une version (`publication/`, X-016, D-034 : rien n'est publié)
+
+Les étapes sont des scripts appelés à l'identique par le workflow GitHub Actions (`.github/workflows/release.yml`, écrit,
+inactif tant que la variable `HANGAR_PUBLIER` ne vaut pas `oui`) et par l'essai local :
+
+| Étape | Script | Produit |
+|---|---|---|
+| images | `publication/images.sh <v> --registre r --sortie d` | images serveur et écrans (amd64 et arm64 en CI), PostgreSQL et nginx recopiés ; `images.json` (références et empreintes) |
+| chart | `publication/chart.sh <v> --registre r --sortie d` | chart Helm en OCI (passe la main à `outils/publication-chart.sh` : lint, somme, garde D-034) |
+| installeur | `publication/installeur.sh <v> --sortie d [--versions-url u]` | `install.sh` marqué de sa version, `install.sh.sha256` |
+| fichier des versions | `publication/fichier-versions.sh ajouter … \| verifier f` | `versions.json` (`publication/versions.schema.json`) |
+| site | `publication/site.sh <v> --sortie d --publication d --versions f` | site construit, avec `/install.sh` et `/releases/` |
+
+Un registre hors de la boucle locale reçoit « Publishing is disabled (D-034). » et rien n'est envoyé.
+Essai local : `outils/publication-locale.sh <X.Y.Z> [--adresse-site https://10.0.2.2:5443]` (registre `127.0.0.1:5000`,
+sortie `<racine>/.publication`), `outils/publication-locale.sh servir | arreter`.
+
+Essai sur VM (sous `[verrou]` `pile-1` ou `pile-2`) : `tests/vm/vm.sh demarrer` (Debian 13, image cloud officielle, qemu),
+`tests/vm/versions-essai.sh N N+1 N+2` (versions d'essai de la mise à jour, N+2 jamais saine), `tests/vm/vm.sh arreter`.
+Essai rapide sans VM : `tests/installeur-vm.sh` (joué par `outils/controler.sh deploiement`).
 
 ## Arrêter
 

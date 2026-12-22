@@ -1,4 +1,5 @@
-# F-STOCKAGE-059 : le stockage « default » (File) est créé au premier démarrage, en marche.
+# F-STOCKAGE-059 (X-014, RG-STOCKAGE-124) : le stockage « default » existe, en marche, créé par la fin du setup et non plus au
+# premier démarrage ; la démonstration choisit « Shared folder » à l'étape « Storage » (outils/demo/scenario.json), d'où File.
 GET {{base}}/api/v1/storages
 HTTP 401
 [Asserts]

@@ -1,0 +1,38 @@
+{{- $ns := .Release.Namespace -}}
+Hangar {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in namespace "{{ $ns }}".
+
+1. Address
+{{- if .Values.ingress.enabled }}
+   {{ ternary "https" "http" (eq (include "hangar.https" .) "true") }}://{{ .Values.ingress.host }}/
+{{- if not (include "hangar.https" .) }}
+   Warning: the Ingress has no TLS certificate (ingress.tls.secretName). Hangar handles no HTTPS itself on Kubernetes:
+   add a certificate to the Ingress (cert-manager for example) before you enter any password.
+{{- end }}
+{{- else }}
+   The Ingress is turned off: expose the Services yourself. To try Hangar from this computer:
+   kubectl port-forward -n {{ $ns }} svc/{{ include "hangar.frontend" . }} 8080:80
+{{- end }}
+
+2. Finish the setup first
+   Until the setup is finished, Hangar only serves the setup assistant. It asks for the setup token, which the servers
+   write in their logs:
+   kubectl logs -n {{ $ns }} -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=backend --tail=-1 | grep -i "setup token"
+
+3. Check that Hangar is healthy
+   helm test {{ .Release.Name }} -n {{ $ns }}
+{{- if .Values.docker.enabled }}
+
+4. Docker repositories
+   Ports {{ .Values.docker.portRange }} are published by the Service {{ include "hangar.docker" . }} ({{ .Values.docker.service.type }}).
+{{- if not .Values.docker.tls.secretName }}
+   Warning: no certificate is set for these ports (docker.tls.secretName): they answer in plain HTTP, and docker clients
+   must list them in "insecure-registries". Set a Secret of type kubernetes.io/tls to serve them over HTTPS.
+{{- end }}
+{{- end }}
+{{- if not .Values.secrets.keys.existingSecret }}
+
+Keep a copy of the Secret {{ include "hangar.keysSecret" . }} in a safe place: it holds the keys that encrypt the secrets
+Hangar stores. It is kept when you uninstall the chart.
+{{- end }}
+
+Before upgrading, back up the database: a newer Hangar migrates it, and an older one no longer starts on it.
