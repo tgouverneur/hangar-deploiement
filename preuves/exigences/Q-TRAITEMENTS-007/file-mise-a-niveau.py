@@ -108,8 +108,12 @@ def attendre_controle(ids, sain, delai):
 
 
 def mesures(nom):
-    code, s = req('GET', f'/api/v1/storages/{nom}')
-    return (s.get('fileCount'), s.get('usedBytes')) if code == 200 else None
+    """Mesures du stockage, lues par la liste des stockages (le détail ne les porte pas)."""
+    code, s = req('GET', f'/api/v1/storages?q={nom}&size=100')
+    for i in s.get('items', []) if code == 200 else []:
+        if i.get('name') == nom:
+            return i.get('fileCount'), i.get('usedBytes')
+    return None
 
 
 def journaux(ids):
