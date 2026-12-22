@@ -1,0 +1,150 @@
+# Publication d'une version de Hangar (X-016, RG-INSTALLATION-033). Écrit pour GitHub Actions ; PAS ENCORE PUBLIÉ (D-034) :
+# ce dépôt n'est pas sur GitHub, et même là, chaque étape qui enverrait quelque chose à l'extérieur s'arrête sur
+# « Publishing is disabled (D-034). » tant que la variable de dépôt HANGAR_PUBLIER ne vaut pas « oui » (feu vert du commanditaire).
+# Les étapes sont les scripts de publication/, joués à l'identique par l'essai local : outils/publication-locale.sh <X.Y.Z>.
+#
+# Déclenché par une étiquette vX.Y.Z de ce dépôt ; hangar-backend, hangar-frontend et hangar-site sont pris à la même
+# étiquette. Registre : ghcr.io/<organisation> (à décider, D-034) ; site : GitHub Pages (domaine à décider, D-030).
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  HANGAR_PUBLIER: ${{ vars.HANGAR_PUBLIER }}
+  REGISTRE: ghcr.io/${{ github.repository_owner }}
+  SITE_URL: ${{ vars.HANGAR_SITE_URL }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          path: hangar-deploiement
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hangar-backend
+          ref: ${{ github.ref_name }}
+          path: hangar-backend
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hangar-frontend
+          ref: ${{ github.ref_name }}
+          path: hangar-frontend
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hangar-site
+          ref: ${{ github.ref_name }}
+          path: hangar-site
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.4
+
+      - name: Registry login
+        if: env.HANGAR_PUBLIER == 'oui'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Images (amd64, arm64)
+        working-directory: hangar-deploiement
+        env:
+          HANGAR_RACINE: ${{ github.workspace }}
+        run: >
+          publication/images.sh "${{ steps.version.outputs.version }}" --registre "$REGISTRE"
+          --sortie "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
+          --plateformes linux/amd64,linux/arm64
+
+      - name: Helm chart (OCI)
+        working-directory: hangar-deploiement
+        env:
+          HANGAR_RACINE: ${{ github.workspace }}
+        run: >
+          publication/chart.sh "${{ steps.version.outputs.version }}" --registre "$REGISTRE"
+          --sortie "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
+
+      - name: Installer
+        working-directory: hangar-deploiement
+        env:
+          HANGAR_RACINE: ${{ github.workspace }}
+        run: >
+          publication/installeur.sh "${{ steps.version.outputs.version }}"
+          --sortie "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
+          --versions-url "$SITE_URL/releases/versions.json"
+
+      - name: Versions file
+        if: env.HANGAR_PUBLIER == 'oui'
+        working-directory: hangar-deploiement
+        env:
+          HANGAR_RACINE: ${{ github.workspace }}
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          P="$RUNNER_TEMP/publication"
+          F="$RUNNER_TEMP/versions.json"
+          # Le fichier publié est la base : une entrée n'est jamais retirée (RG-INSTALLATION-031). Les installeurs des
+          # versions déjà publiées sont repris du site, pour que leurs adresses restent valables.
+          if curl -fsSL -A Hangar "$SITE_URL/releases/versions.json" -o "$F"; then
+            for old in $(python3 -I -c 'import json,sys; print(" ".join(r["version"] for r in json.load(open(sys.argv[1]))["releases"]))' "$F"); do
+              mkdir -p "$P/$old"
+              curl -fsSL -A Hangar "$SITE_URL/releases/$old/install.sh" -o "$P/$old/install.sh"
+              curl -fsSL -A Hangar "$SITE_URL/releases/$old/install.sh.sha256" -o "$P/$old/install.sh.sha256"
+            done
+          else
+            rm -f "$F"
+          fi
+          args=(--fichier "$F" --version "$V" --images "$P/$V/images.json"
+                --installeur-url "$SITE_URL/releases/$V/install.sh" --installeur-sha256 "$(cut -d' ' -f1 "$P/$V/install.sh.sha256")"
+                --notes "$SITE_URL/releases/$V")
+          [[ -f "$P/$V/chart.json" ]] && args+=(--chart "$P/$V/chart.json")
+          publication/fichier-versions.sh ajouter "${args[@]}"
+
+      - name: Site
+        if: env.HANGAR_PUBLIER == 'oui'
+        working-directory: hangar-deploiement
+        env:
+          HANGAR_RACINE: ${{ github.workspace }}
+        run: >
+          publication/site.sh "${{ steps.version.outputs.version }}" --sortie "$RUNNER_TEMP/site"
+          --publication "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
+          --versions "$RUNNER_TEMP/versions.json" --site "$GITHUB_WORKSPACE/hangar-site"
+
+      - name: Publishing disabled
+        if: env.HANGAR_PUBLIER != 'oui'
+        run: echo "Publishing is disabled (D-034)."
+
+      - uses: actions/upload-pages-artifact@v3
+        if: env.HANGAR_PUBLIER == 'oui'
+        with:
+          path: ${{ runner.temp }}/site
+
+  pages:
+    needs: release
+    if: vars.HANGAR_PUBLIER == 'oui'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4

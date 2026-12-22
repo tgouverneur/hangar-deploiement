@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "versions.schema.json",
+  "title": "Hangar versions file (versions.json)",
+  "description": "RG-INSTALLATION-031: public, static, never personalised per installation. Read by the VM installer and by Hangar's version check (RG-ADMIN-118, contract admin.yaml VersionFile). Written by publication/fichier-versions.sh only.",
+  "type": "object",
+  "required": ["schemaVersion", "latest", "releases"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "latest": { "$ref": "#/$defs/version", "description": "Latest stable version." },
+    "releases": { "type": "array", "items": { "$ref": "#/$defs/release" } }
+  },
+  "$defs": {
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "image": {
+      "type": "object",
+      "required": ["reference", "digest"],
+      "additionalProperties": false,
+      "properties": {
+        "reference": { "type": "string", "pattern": "^[A-Za-z0-9._:/-]+:[A-Za-z0-9._-]+$" },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": ["version", "date", "channel", "minimumFrom", "security", "notes", "images", "installer"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "$ref": "#/$defs/version" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "channel": { "enum": ["stable"] },
+        "minimumFrom": { "$ref": "#/$defs/version", "description": "Oldest version that can update straight to this one (RG-INSTALLATION-025)." },
+        "security": { "type": "boolean" },
+        "notes": { "type": "string", "pattern": "^https?://" },
+        "images": {
+          "type": "object",
+          "required": ["backend", "frontend", "postgres", "proxy"],
+          "additionalProperties": false,
+          "properties": {
+            "backend": { "$ref": "#/$defs/image" },
+            "frontend": { "$ref": "#/$defs/image" },
+            "postgres": { "$ref": "#/$defs/image" },
+            "proxy": { "$ref": "#/$defs/image" }
+          }
+        },
+        "chart": {
+          "type": "object",
+          "required": ["reference", "version"],
+          "additionalProperties": false,
+          "properties": {
+            "reference": { "type": "string", "pattern": "^oci://" },
+            "version": { "$ref": "#/$defs/version" }
+          }
+        },
+        "installer": {
+          "type": "object",
+          "required": ["url", "sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string", "pattern": "^https?://" },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        }
+      }
+    }
+  }
+}
