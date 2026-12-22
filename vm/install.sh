@@ -168,9 +168,10 @@ open_log() {
 confirm_hostname() {
   ((OPT_YES)) && return 0
   local answer=""
-  [[ -r /dev/tty ]] || die 1 "Confirmation needed: run again with --yes."
-  printf '%s\nType the host name (%s) to continue: ' "$1" "$HOSTNAME_" > /dev/tty
-  read -r answer < /dev/tty || true
+  # Sans terminal (service, tube sans tty) : refus net, rien n'est changé.
+  if ! answer=$( { printf '%s\nType the host name (%s) to continue: ' "$1" "$HOSTNAME_" > /dev/tty && read -r a < /dev/tty && printf '%s' "$a"; } 2>/dev/null ); then
+    die 1 "Confirmation needed: run again with --yes. Nothing was changed."
+  fi
   [[ $answer == "$HOSTNAME_" ]] || die 1 "Not confirmed. Nothing was changed."
 }
 
@@ -396,6 +397,10 @@ port_user() { # programme qui écoute ce port TCP, ou rien
 
 preflight_install() {
   local problems=() p
+  # Déjà installé : ce seul message (ses propres ports sont occupés par lui-même).
+  if [[ -L $OPT/current ]]; then
+    die 1 "Hangar is already installed (version $(installed_version)). Use 'update' or 'uninstall'."
+  fi
   detect_os
   local supported=0
   case "$OS_ID $OS_VER" in "debian 12"|"debian 13"|"ubuntu 22.04"|"ubuntu 24.04") supported=1 ;; esac
@@ -425,14 +430,8 @@ preflight_install() {
       problems+=("Port $p is already used${who:+ by $who}.")
     fi
   done
-  if [[ -L $OPT/current ]]; then
-    problems+=("Hangar is already installed (version $(installed_version)). Use 'update' or 'uninstall'.")
-  fi
   if ((${#problems[@]})); then
     for p in "${problems[@]}"; do printf '  - %s\n' "$p" >&2; log "check: $p"; done
-    if [[ -L $OPT/current && ${#problems[@]} -eq 1 ]]; then
-      die 1 "${problems[0]}"
-    fi
     die 1 "${#problems[@]} problem(s) found. Nothing was changed."
   fi
 }
@@ -1040,7 +1039,9 @@ do_install() {
   if [[ -n $token ]]; then
     printf 'Setup token: %s (single use)\n' "$token"
     log "Setup token shown on the terminal (not written here)."
-    say "The certificate is a temporary self-signed one: your browser will warn about it. Upload your own certificate in the setup."
+    if [[ -f $DATA_DIR/hangar/tls/temporary ]]; then
+      say "The certificate is a temporary self-signed one: your browser will warn about it. Upload your own certificate in the setup."
+    fi
   elif ((found)); then
     say "Setup was already completed."
   else
