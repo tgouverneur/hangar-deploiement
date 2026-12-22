@@ -53,6 +53,14 @@ ajouter_port() {
 }
 ajouter_port HANGAR_PORT_WEBHOOKS 10 "récepteur de webhooks, D-027"
 ajouter_port HANGAR_PORT_HTTPS 363 "HTTPS du répartiteur, RG-SOCLE-059"
+# Jeton du setup initial (X-014, D-032, RG-ADMIN-103 : 32 caractères au moins), tiré une fois pour la pile, jamais affiché ;
+# lu par outils/demo.sh pour passer le setup.
+if ! grep -qE '^HANGAR_SETUP_TOKEN=.{32,}' "$DEPLOIEMENT/.env"; then
+  jeton="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  [[ ${#jeton} -eq 48 ]] || echec "jeton du setup : tirage aléatoire en échec"
+  printf '\n# Jeton du setup initial (X-014), tiré par installer.sh.\nHANGAR_SETUP_TOKEN=%s\n' "$jeton" >> "$DEPLOIEMENT/.env"
+  info ".env : HANGAR_SETUP_TOKEN ajouté (48 caractères aléatoires, non affiché)"
+fi
 
 # Fichier de clés des secrets (RG-SECURITE-122, 123, F-SECURITE-070) : deux clés aléatoires, « k1 » active, tirées une seule
 # fois pour cette pile (jamais suivi par git : secrets/ dans .gitignore) ; monté en lecture seule dans les serveurs
