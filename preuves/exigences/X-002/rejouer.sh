@@ -32,6 +32,10 @@
 #    journal posé sur l'une, retiré sur l'autre : un seul appel chacun, avec le nœud qui l'a fait (RG-ADMIN-028) ; coupé, plus
 #    aucun appel ; sans droit : 403 sur les deux instances (webhook, capacités, niveaux, audit, support ZIP, nœuds), sans
 #    identifiants : 401.
+# 2 quaterdecies. admin-rf.py (rattrapage F, ADMIN ; Q-ADMIN-006, Q-ADMIN-007, Q-STOCKAGE-009 ; cas L07, Z07, Z08, Z09) : grappe
+#    gelée, chaque instance appelée directement : marqueur, informations système et archive pour l'autre instance, archive
+#    pour toutes : 503 server.read-only ; pour elle-même : marqueur écrit, rapport rendu, archive prête vue des deux ;
+#    téléchargement et ticket : 503 sur les deux, archive rendue après le dégel ; ni jvm.log ni journaux de réplication.
 # 2 terdecies. securite-re.py (rattrapage E, SECURITE) : annuaire LDAP créé sur l'une, lu, renommé, mis en tête et supprimé
 #    par l'autre ; ldapuser (OpenLDAP de la pile) authentifié par les deux ; rôle local de ldapdan vu par l'autre en 5 s ;
 #    cache vidé sur l'une, l'autre authentifie toujours ; capacité « Default role » coupée sur l'une : l'autre retire le
@@ -68,6 +72,8 @@ docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u
   || echec "X-002 : rattrapage E (DEPOTS) en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/admin-re.py "$mdp" \
   || echec "X-002 : rattrapage E (ADMIN) en défaut"
+docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/admin-rf.py "$mdp" \
+  || echec "X-002 : rattrapage F (ADMIN, gel) en défaut"
 docker run --rm --network "${p}_interne" -v "$ici:/x:ro" "$IMG_PYTHON" python -u -I /x/securite-re.py "$mdp" \
   "$(valeur_env HANGAR_DEMO_LDAP_MOT_DE_PASSE)" || echec "X-002 : rattrapage E (SECURITE) en défaut"
 python3 -I "$ici/stockage-re.py" "http://127.0.0.1:$(valeur_env HANGAR_PORT_HTTP 8080)" "$mdp" "$p" || echec "X-002 : gel de la grappe (STOCKAGE) en défaut"
