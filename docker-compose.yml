@@ -31,6 +31,8 @@ x-serveur: &serveur
     HANGAR_JAVA_MIN_MEM: ${HANGAR_JAVA_MIN_MEM:-256m}
     HANGAR_STORAGE_TYPE: ${HANGAR_STORAGE_TYPE:-fichier}
     HANGAR_STORAGE_DIR: /var/lib/hangar/blobs
+    # Fichier de clés des secrets (RG-SECURITE-122 : plusieurs clés, une active), créé par outils/installer.sh.
+    HANGAR_SECRETS_KEY_FILE: /etc/hangar/secrets/keys.json
     # Mot de passe du premier administrateur « admin » (valeur d'essai de .env) ; vide : tiré au hasard par le serveur.
     HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
     HANGAR_S3_ENDPOINT: http://minio:9000
@@ -57,6 +59,8 @@ x-serveur: &serveur
     - stockage-fichier:/var/lib/hangar
     # RG-SOCLE-132 : liste des hôtes distants ajoutés, écrite par les serveurs, lue par la sortie.
     - sortie-hotes:/var/lib/hangar-sortie
+    # RG-SECURITE-122 : fichier de clés des secrets (outils/installer.sh), en lecture seule.
+    - ./secrets:/etc/hangar/secrets:ro
   networks: [interne]
   depends_on:
     postgres: { condition: service_healthy }
@@ -185,9 +189,13 @@ services:
       timeout: 3s
       retries: 20
 
+  # SAML et OIDC (D-004, D-029) : royaume « hangar » importé au démarrage (keycloak/hangar-realm.json) : client OIDC
+  # « hangar » (confidentiel, PKCE S256, revendication groups), client SAML « urn:hangar:saml » (réponse et assertion
+  # signées, attributs username, firstName, lastName, email, groups), utilisateurs fictifs ssouser et ssoeve. Les
+  # navigateurs l'ouvrent sur localhost ; les serveurs Hangar lui parlent directement (keycloak:8080, hors mandataire).
   keycloak:
     image: quay.io/keycloak/keycloak:26.2.5
-    command: ["start-dev"]
+    command: ["start-dev", "--import-realm"]
     restart: unless-stopped
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${HANGAR_KEYCLOAK_ADMIN:-essai-admin}
@@ -196,6 +204,12 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME: http://localhost:${HANGAR_PORT_KEYCLOAK:-8180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Lus par l'import du royaume (keycloak/hangar-realm.json) ; valeurs d'essai de .env.
+      HANGAR_KEYCLOAK_CLIENT_SECRET: ${HANGAR_KEYCLOAK_CLIENT_SECRET:-essai-local-keycloak-client}
+      HANGAR_DEMO_SSO_MOT_DE_PASSE: ${HANGAR_DEMO_SSO_MOT_DE_PASSE:-essai-local-sso-utilisateur}
+      HANGAR_KEYCLOAK_URL_HANGAR: http://localhost:${HANGAR_PORT_HTTP:-8080}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
     ports:
       - "127.0.0.1:${HANGAR_PORT_KEYCLOAK:-8180}:8080"
     networks: [interne, expose]

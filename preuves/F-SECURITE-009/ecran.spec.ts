@@ -19,7 +19,7 @@ test('Users : réinitialiser le jeton d’un utilisateur', async ({ page }) => {
   const role = await roleJeton(ctx);
   expect((await ctx.put('/api/v1/security/user-tokens/settings', { headers: ctx.xsrf, data: {
     enabled: true, protectRepositories: false, expirationEnabled: true, expirationDays: 90 } })).status()).toBe(200);
-  expect((await ctx.put('/api/v1/security/realms', { headers: ctx.xsrf, data: { active: ['local-authenticating', 'ldap', 'user-token', 'default-role'] } })).status()).toBe(200);
+  expect((await ctx.put('/api/v1/security/realms', { headers: ctx.xsrf, data: { active: ['local-authenticating', 'ldap', 'user-token', 'npm-token', 'default-role'] } })).status()).toBe(200);
   const id = unique('e9');
   expect((await ctx.post('/api/v1/security/local-users', { headers: ctx.xsrf, data: {
     userId: id, firstName: 'Essai', lastName: 'Ecran', email: 'essai@example.org', status: 'active',

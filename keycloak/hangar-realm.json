@@ -1,0 +1,102 @@
+{
+  "realm": "hangar",
+  "displayName": "Hangar (essai local)",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "groups": [
+    { "name": "hangar-sso-developers" },
+    { "name": "hangar-sso-operators" }
+  ],
+  "users": [
+    {
+      "username": "ssouser",
+      "enabled": true,
+      "email": "ssouser@example.org",
+      "emailVerified": true,
+      "firstName": "Sso",
+      "lastName": "User",
+      "credentials": [ { "type": "password", "value": "${HANGAR_DEMO_SSO_MOT_DE_PASSE}", "temporary": false } ],
+      "groups": [ "/hangar-sso-developers" ]
+    },
+    {
+      "username": "ssoeve",
+      "enabled": true,
+      "email": "ssoeve@example.org",
+      "emailVerified": false,
+      "firstName": "Sso",
+      "lastName": "Eve",
+      "credentials": [ { "type": "password", "value": "${HANGAR_DEMO_SSO_MOT_DE_PASSE}", "temporary": false } ],
+      "groups": [ "/hangar-sso-operators" ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "hangar",
+      "name": "Hangar (OpenID Connect)",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${HANGAR_KEYCLOAK_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${HANGAR_KEYCLOAK_URL_HANGAR}",
+      "redirectUris": [ "${HANGAR_KEYCLOAK_URL_HANGAR}/oidc/callback" ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${HANGAR_KEYCLOAK_URL_HANGAR}/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "urn:hangar:saml",
+      "name": "Hangar (SAML)",
+      "protocol": "saml",
+      "enabled": true,
+      "frontchannelLogout": true,
+      "rootUrl": "${HANGAR_KEYCLOAK_URL_HANGAR}",
+      "redirectUris": [ "${HANGAR_KEYCLOAK_URL_HANGAR}/saml" ],
+      "attributes": {
+        "saml.client.signature": "false",
+        "saml.server.signature": "true",
+        "saml.assertion.signature": "true",
+        "saml.encrypt": "false",
+        "saml.authnstatement": "true",
+        "saml.force.post.binding": "true",
+        "saml.signature.algorithm": "RSA_SHA256",
+        "saml_signature_canonicalization_method": "http://www.w3.org/2001/10/xml-exc-c14n#",
+        "saml_name_id_format": "username",
+        "saml_force_name_id_format": "true"
+      },
+      "protocolMappers": [
+        { "name": "username", "protocol": "saml", "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "username", "attribute.name": "username", "attribute.nameformat": "Basic" } },
+        { "name": "firstName", "protocol": "saml", "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "firstName", "attribute.name": "firstName", "attribute.nameformat": "Basic" } },
+        { "name": "lastName", "protocol": "saml", "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "lastName", "attribute.name": "lastName", "attribute.nameformat": "Basic" } },
+        { "name": "email", "protocol": "saml", "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "email", "attribute.name": "email", "attribute.nameformat": "Basic" } },
+        { "name": "groups", "protocol": "saml", "protocolMapper": "saml-group-membership-mapper",
+          "config": { "attribute.name": "groups", "full.path": "false", "single": "false", "attribute.nameformat": "Basic" } }
+      ]
+    }
+  ]
+}

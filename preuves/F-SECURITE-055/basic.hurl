@@ -22,7 +22,7 @@ jsonpath "$.protectRepositories" == false
 
 PUT {{base}}/api/v1/security/realms
 X-XSRF-TOKEN: {{xsrf}}
-{ "active": ["local-authenticating", "ldap", "user-token", "default-role"] }
+{ "active": ["local-authenticating", "ldap", "user-token", "npm-token", "default-role"] }
 HTTP 200
 [Asserts]
 jsonpath "$.active" includes "user-token"

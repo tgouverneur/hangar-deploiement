@@ -67,7 +67,7 @@ def privilege_recherche(i):
     return c == 200 and PRIV in s.get('privileges', [])
 
 
-ROYAUMES = ['local-authenticating', 'ldap', 'user-token', 'default-role']
+ROYAUMES = ['local-authenticating', 'ldap', 'user-token', 'npm-token', 'default-role']
 c, l = api(1, 'GET', '/security/ldap/servers')
 DEMO = [s['id'] for s in l.get('items', []) if s['name'] == 'Demo directory'][0]
 _, srv = api(1, 'GET', f'/security/ldap/servers/{DEMO}')
