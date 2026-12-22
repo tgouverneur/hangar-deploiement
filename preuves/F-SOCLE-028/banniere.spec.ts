@@ -15,7 +15,10 @@ test('Bannière de démarrage dans le journal principal de chaque instance', asy
     const r = await ctx.get(`/api/v1/logs/instances/${i.id}/files/content?name=hangar.log&from=0`);
     expect(r.status(), `hangar.log de ${i.name}`).toBe(200);
     const texte = await r.text();
-    const m = texte.match(/\n-{49}\n\nHangar (\S+) \(([0-9a-f]{8})\) is up\n\n-{49}\n/);
+    // La dernière bannière : une pile mise à jour (volumes gardés) redémarrée le même jour a aussi celles des versions
+    // précédentes plus haut dans le fichier (vu au rejeu complet du 2026-12-22).
+    const toutes = [...texte.matchAll(/\n-{49}\n\nHangar (\S+) \(([0-9a-f]{8})\) is up\n\n-{49}\n/g)];
+    const m = toutes.length ? toutes[toutes.length - 1] : null;
     expect(m, `bannière dans hangar.log de ${i.name}`).not.toBeNull();
     expect(m![1]).toBe(about.version);
     expect(String(about.revision ?? about.buildRevision ?? '')).toContain(m![2]);

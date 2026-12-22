@@ -8,7 +8,18 @@ HTTP 200
 [Captures]
 xsrf: cookie "XSRF-TOKEN"
 
+# Point de départ connu : l'hôte d'essai laissé par une passe interrompue sur une pile gardée est retiré (204), ou absent (404).
+DELETE {{base}}/api/v1/remote-hosts/charts.verif-socle.example.org
+X-XSRF-TOKEN: {{xsrf}}
+HTTP *
+[Asserts]
+status toString matches "^(204|404)$"
+
+# Le retrait est vu par l'autre instance en 5 s au plus (D-009) : lecture répétée.
 GET {{base}}/api/v1/remote-hosts
+[Options]
+retry: 10
+retry-interval: 1000
 HTTP 200
 [Asserts]
 jsonpath "$[?(@.host == 'charts.helm.sh')].origin" includes "default"
