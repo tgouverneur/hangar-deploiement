@@ -1,3 +1,4 @@
+// preuve: seule (réglage global « Outbound HTTP », comme F-DEPOTS-098 et F-DEPOTS-144 : en parallèle, une preuve relisait l'état changé par une autre et le remettait ; mandataire proxy.example.org laissé en place, preuves des proxys en échec ensuite)
 // F-DEPOTS-099 (même parcours que F-DEPOTS-098) : preuve d'écran (Playwright), contre la pile. HTTP sortant : délai, reprises,
 // suffixe d'agent, mandataire HTTP et hôtes exclus enregistrés, relus par l'API, puis remis comme avant.
 import { api, connecter, expect, test } from '../aide-ecrans';
