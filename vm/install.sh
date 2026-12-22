@@ -768,9 +768,9 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d --wait --wait-timeout 900
+ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d --wait --wait-timeout 1800
 ExecStop=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml down
-TimeoutStartSec=960
+TimeoutStartSec=1860
 TimeoutStopSec=180
 
 [Install]
@@ -1232,7 +1232,8 @@ do_status() {
   echo "Hangar $a"
   echo "Address: https://$HOSTNAME_$([[ $HTTPS_PORT == 443 ]] || echo ":$HTTPS_PORT")/"
   echo "Service: $(systemctl is-active hangar.service 2>/dev/null || true), $(systemctl is-enabled hangar.service 2>/dev/null || true) at boot"
-  compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Health}}' 2>/dev/null || true
+  printf '%-10s %-10s %s\n' SERVICE STATE HEALTH
+  compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | while read -r s st h; do printf '%-10s %-10s %s\n' "$s" "$st" "${h:--}"; done
   [[ -f $PROXY_DIR/state/maintenance ]] && echo "An update is running (maintenance page shown)."
   if healthy; then echo "Health: OK"; exit 0; fi
   echo "Health: NOT OK"; exit 1
