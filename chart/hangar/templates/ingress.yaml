@@ -1,0 +1,56 @@
+{{- /*
+RG-INSTALLATION-002, -006: the Ingress replaces the load balancer of the local stack. Same routing, without session
+affinity: API, repositories and single sign-on (SAML, OIDC: RG-SECURITE-121) go to the servers, everything else to the
+screens. HTTPS is handled here, by your certificate, never by Hangar (D-031).
+*/ -}}
+{{- if .Values.ingress.enabled }}
+{{- $backend := include "hangar.backend" . }}
+{{- $frontend := include "hangar.frontend" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "hangar.fullname" . }}
+  labels:
+    {{- include "hangar.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.secretName }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          {{- range $path := list "/api/" "/repository/" "/saml/" "/oidc/" }}
+          - path: {{ $path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $backend }}
+                port:
+                  name: http
+          {{- end }}
+          - path: /saml
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $backend }}
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $frontend }}
+                port:
+                  name: http
+{{- end }}

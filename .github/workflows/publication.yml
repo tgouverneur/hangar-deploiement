@@ -1,0 +1,40 @@
+# Pipeline de publication de Hangar (RG-INSTALLATION-033, X-016). Sur une étiquette vX.Y.Z : images, chart OCI,
+# installeur VM, fichier des versions, site. Chaque étape est un script de ce dépôt, joué aussi par l'essai local
+# (RG-INSTALLATION-034). Rien n'est publié tant que la variable HANGAR_PUBLIER n'est pas posée à « oui » dans les
+# variables du dépôt (D-034 : feu vert du commanditaire, pas encore donné). Les étapes des autres livrables (images,
+# installeur, fichier des versions, site) s'ajoutent ici comme des jobs de plus.
+name: publication
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      HANGAR_PUBLIER: ${{ vars.HANGAR_PUBLIER }}
+      # Registre OCI des charts, par exemple oci://ghcr.io/<organisation>/charts (organisation à décider, D-034).
+      HANGAR_REGISTRE_CHARTS: ${{ vars.HANGAR_REGISTRE_CHARTS }}
+      HANGAR_RACINE: ${{ github.workspace }}/..
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: azure/setup-helm@v4.3.0
+        with:
+          version: v3.18.4
+      - name: Connexion au registre (seulement si la publication est permise)
+        if: env.HANGAR_PUBLIER == 'oui'
+        env:
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$JETON" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Chart (helm package, helm push en OCI)
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          outils/publication-chart.sh "$version" ${HANGAR_REGISTRE_CHARTS:+--registre "$HANGAR_REGISTRE_CHARTS"} \
+            --sortie "$RUNNER_TEMP/publication/$version"

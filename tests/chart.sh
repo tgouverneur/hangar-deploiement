@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Chart Helm de Hangar (X-012, RG-INSTALLATION-001 à -011), sans cluster : rendu des valeurs valables, refus avec le
+# message de la règle, aucune valeur secrète dans ce que Helm garde. L'essai sur un vrai cluster : outils/essai-chart-kind.sh.
+. "$(dirname "$0")/../outils/lib.sh"
+
+CHART="$DEPLOIEMENT/chart/hangar"
+cd "$HANGAR_RACINE" || exit 1
+r=0
+B=(--set image.registry=registry.example.org/hangar --set database.host=db.example.org --set database.existingSecret=hangar-db
+   --set storage.s3.existingSecret=hangar-s3 --set ingress.host=hangar.example.org)
+rendu="$(mktemp)"; trap 'rm -f "$rendu"' EXIT
+
+attendu() { # attendu <description> <motif> : le rendu contient le motif
+  if grep -qE -- "$2" "$rendu"; then ok "$1"; else erreur "$1 : « $2 » absent du rendu"; r=1; fi
+}
+absent() {
+  if grep -qE -- "$2" "$rendu"; then erreur "$1 : « $2 » présent dans le rendu"; r=1; else ok "$1"; fi
+}
+refuse() { # refuse <description> <message attendu> <options…>
+  local d="$1" m="$2" sortie; shift 2
+  if sortie="$(helm_ template essai "$CHART" "$@" 2>&1)"; then
+    erreur "$d : accepté"; r=1
+  elif grep -qF -- "$m" <<<"$sortie"; then
+    ok "$d : refusé (« $m »)"
+  else
+    erreur "$d : refusé sans le message attendu « $m » : $(tail -1 <<<"$sortie")"; r=1
+  fi
+}
+
+helm_ lint --strict "$CHART" "${B[@]}" >/dev/null || { erreur "helm lint --strict"; r=1; }
+
+# Valeurs par défaut (S3, Ingress sans TLS).
+helm_ template essai "$CHART" "${B[@]}" > "$rendu" || { erreur "rendu des valeurs par défaut"; exit 1; }
+attendu "deux rôles en Deployment" "name: essai-hangar-backend"
+attendu "écrans" "name: essai-hangar-frontend"
+attendu "2 répliques par défaut (X-002)" "replicas: 2"
+attendu "remplacement une à une (RG-INSTALLATION-011)" "maxUnavailable: 0"
+attendu "mode kubernetes (RG-SOCLE-133)" "value: kubernetes"
+attendu "image du serveur, version de Hangar" "image: registry.example.org/hangar/hangar-backend:0\\.1\\.0"
+attendu "mot de passe de la base lu dans un Secret" "name: hangar-db"
+attendu "clés S3 lues dans un Secret" "key: secretKey"
+attendu "Secret des clés gardé à la désinstallation (RG-INSTALLATION-008)" "helm.sh/resource-policy: keep"
+attendu "Ingress : API vers les serveurs (RG-INSTALLATION-002)" "path: /api/"
+attendu "Ingress : connexion unique vers les serveurs" "path: /oidc/"
+attendu "sonde de disponibilité" "path: /actuator/health/readiness"
+attendu "budget d'interruption (RG-INSTALLATION-005)" "kind: PodDisruptionBudget"
+attendu "test du chart (RG-INSTALLATION-010)" "helm.sh/hook: test"
+attendu "cookie non Secure sans HTTPS" "HANGAR_COOKIE_SECURE\$"
+absent "aucune base posée par le chart (D-030)" "kind: StatefulSet"
+absent "pas de ports docker par défaut (RG-INSTALLATION-007)" "essai-hangar-docker"
+absent "aucun mot de passe d'administrateur par défaut (X-014)" "HANGAR_ADMIN_PASSWORD"
+
+# Stockage fichier, ports docker avec TLS, mandataire, mise à l'échelle.
+helm_ template essai "$CHART" "${B[@]}" --set storage.type=file --set docker.enabled=true --set docker.tls.secretName=docker-tls \
+  --set proxy.http=http://proxy.example.org:3128 --set backend.autoscaling.enabled=true --set ingress.tls.secretName=hangar-tls \
+  > "$rendu" || { erreur "rendu avec options"; exit 1; }
+attendu "volume partagé ReadWriteMany (RG-INSTALLATION-004)" "- ReadWriteMany"
+attendu "stockage fichier" "value: fichier"
+attendu "ports docker : Service (RG-INSTALLATION-007)" "name: essai-hangar-docker"
+attendu "ports docker : 20 par défaut" "name: docker-18019"
+absent "ports docker : pas au-delà de la plage" "name: docker-18020"
+attendu "ports docker : TLS au relais" "listen 18000 ssl;"
+attendu "ports docker : port passé au serveur" "X-Hangar-Port-Docker"
+attendu "plage transmise au serveur" "HANGAR_DOCKER_PORT_LAST"
+attendu "mandataire sortant pour Java" "-Dhttp.proxyHost=proxy.example.org -Dhttp.proxyPort=3128"
+attendu "mise à l'échelle (HorizontalPodAutoscaler)" "kind: HorizontalPodAutoscaler"
+attendu "TLS de l'Ingress" "secretName: hangar-tls"
+
+# Refus avec le message de la règle.
+refuse "sans registre d'images (RG-INSTALLATION-001)" "Set image.registry: no public registry is configured yet." \
+  --set database.host=db --set database.existingSecret=db --set storage.s3.existingSecret=s3 --set ingress.host=h.example.org
+refuse "mot de passe de la base en clair (RG-INSTALLATION-003)" \
+  "Put the database password in a Secret and set database.existingSecret." "${B[@]}" --set database.password=essai-en-clair
+refuse "sans Secret de la base (RG-INSTALLATION-003)" \
+  "Put the database password in a Secret and set database.existingSecret." "${B[@]}" --set database.existingSecret=
+refuse "volume ReadWriteOnce et 2 répliques (RG-INSTALLATION-004)" \
+  "A file blob store shared by several replicas needs a ReadWriteMany volume." "${B[@]}" --set storage.type=file \
+  --set storage.file.accessMode=ReadWriteOnce
+refuse "sans nom d'hôte de l'Ingress (RG-INSTALLATION-006)" "Set ingress.host" "${B[@]}" --set ingress.host=
+refuse "plus de 100 ports docker (RG-INSTALLATION-007)" "docker.portRange holds 100 ports at most." "${B[@]}" \
+  --set docker.enabled=true --set docker.portRange=18000-18100
+refuse "valeur inconnue (schéma)" "Additional property" "${B[@]}" --set inconnue=1
+# Un seul serveur sur un volume ReadWriteOnce : permis.
+if helm_ template essai "$CHART" "${B[@]}" --set storage.type=file --set storage.file.accessMode=ReadWriteOnce \
+     --set backend.replicas=1 >/dev/null 2>&1; then ok "une réplique sur ReadWriteOnce : acceptée"
+else erreur "une réplique sur ReadWriteOnce : refusée"; r=1; fi
+
+exit "$r"

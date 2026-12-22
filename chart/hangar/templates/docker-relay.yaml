@@ -1,0 +1,86 @@
+{{- /*
+RG-INSTALLATION-007 (Q-INSTALLATION-001): docker repository ports. A docker client talks to /v2/ at the root of a host,
+so each docker repository has its own port (RG-SOCLE-061), which an Ingress cannot route. The Service publishes the range;
+the relay (nginx, in the screens' pods) terminates TLS when a certificate is given and passes the port to the server.
+*/ -}}
+{{- if .Values.docker.enabled }}
+{{- $ports := splitList "-" (include "hangar.dockerPorts" .) }}
+{{- $first := atoi (index $ports 0) }}
+{{- $last := atoi (index $ports 1) }}
+{{- $tls := .Values.docker.tls.secretName }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "hangar.docker" . }}-relay
+  labels:
+    {{- include "hangar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+data:
+  nginx.conf: |
+    worker_processes 1;
+    error_log /dev/stderr warn;
+    pid /tmp/nginx.pid;
+    events { worker_connections 1024; }
+    http {
+      access_log /dev/stdout;
+      server_tokens off;
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      client_max_body_size 0;
+      proxy_http_version 1.1;
+      proxy_request_buffering off;
+      proxy_buffering off;
+      proxy_read_timeout 600s;
+      proxy_send_timeout 600s;
+      server {
+        listen 8099;
+        location = /relay/health { access_log off; default_type text/plain; return 200 "ok\n"; }
+      }
+      server {
+        {{- range $p := untilStep $first (int (add1 $last)) 1 }}
+        listen {{ $p }}{{ if $tls }} ssl{{ end }};
+        {{- end }}
+        {{- if $tls }}
+        ssl_certificate /etc/hangar-relay-tls/tls.crt;
+        ssl_certificate_key /etc/hangar-relay-tls/tls.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        {{- end }}
+        location / {
+          proxy_set_header X-Hangar-Port-Docker $server_port;
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Forwarded-Host $http_host;
+          proxy_set_header Connection "";
+          proxy_pass http://{{ include "hangar.backend" . }}:8080;
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hangar.docker" . }}
+  labels:
+    {{- include "hangar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+  {{- with .Values.docker.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.docker.service.type }}
+  selector:
+    {{- include "hangar.selector" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+  ports:
+    {{- range $p := untilStep $first (int (add1 $last)) 1 }}
+    - name: docker-{{ $p }}
+      port: {{ $p }}
+      targetPort: {{ $p }}
+      protocol: TCP
+    {{- end }}
+{{- end }}

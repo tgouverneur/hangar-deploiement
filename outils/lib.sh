@@ -34,6 +34,19 @@ IMG_SHELLCHECK="koalaman/shellcheck:v0.10.0"
 IMG_MAVEN="maven:3-eclipse-temurin-25"
 IMG_NODE="node:22"
 IMG_NGINX="nginx:1.28.0"
+IMG_HELM="alpine/helm:3.18.4"   # même version que <racine>/.outils/bin/helm (X-012)
+
+# Helm (chart de X-012) : <racine>/.outils/bin/helm s'il est là (version figée), sinon un helm du PATH (CI : posé à la
+# même version par le workflow), sinon l'image IMG_HELM sur le réseau de l'hôte, le dossier courant monté au même chemin.
+helm_() {
+  if [[ -x "$HANGAR_RACINE/.outils/bin/helm" ]]; then
+    "$HANGAR_RACINE/.outils/bin/helm" "$@"
+  elif command -v helm >/dev/null 2>&1; then
+    helm "$@"
+  else
+    docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" "$IMG_HELM" "$@"
+  fi
+}
 
 info()   { printf '[%s] %s\n' "$(basename "$0" .sh)" "$*" >&2; }
 ok()     { printf '[%s] OK : %s\n' "$(basename "$0" .sh)" "$*" >&2; }

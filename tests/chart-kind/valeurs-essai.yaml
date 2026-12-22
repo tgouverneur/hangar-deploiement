@@ -1,0 +1,36 @@
+# Valeurs de l'essai sur kind (R-I-22). Images construites sur le poste et chargées dans kind (aucun registre public,
+# D-034) ; ressources réduites pour le poste partagé.
+image:
+  registry: essai.local/hangar
+  pullPolicy: IfNotPresent
+database:
+  host: postgres
+  existingSecret: hangar-db
+storage:
+  type: s3
+  s3:
+    endpoint: http://minio:9000
+    bucket: hangar
+    existingSecret: hangar-s3
+backend:
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 2Gi }
+  java:
+    minMemory: 256m
+    maxMemory: 1g
+    directMemory: 256m
+frontend:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 128Mi }
+ingress:
+  className: nginx
+  host: hangar.example.org
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  tls:
+    secretName: hangar-tls
