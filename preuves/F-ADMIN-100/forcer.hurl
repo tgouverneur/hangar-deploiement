@@ -15,6 +15,9 @@ X-XSRF-TOKEN: {{xsrf}}
 HTTP 200
 [Asserts]
 jsonpath "$.frozen" == true
+# Seul un administrateur pose le gel ; aucune tâche ne le demande (Q-ADMIN-008, E-ADMIN-007).
+jsonpath "$.frozenManually" == true
+jsonpath "$.systemInitiated" == false
 
 # Le gel est vu par toutes les instances en 5 s au plus (D-009) : on attend 5 s, puis chaque instance le voit (tourniquet).
 GET {{base}}/api/v1/status/writable
@@ -52,3 +55,4 @@ GET {{base}}/api/v1/read-only
 HTTP 200
 [Asserts]
 jsonpath "$.frozen" == false
+jsonpath "$.systemInitiated" == false
