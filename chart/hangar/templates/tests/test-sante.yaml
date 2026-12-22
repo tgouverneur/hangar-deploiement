@@ -1,0 +1,50 @@
+{{- /*
+RG-INSTALLATION-010: "helm test" asks the screens' Service for the home page, then the servers' Service for the health
+check (state UP). It passes once every replica is ready, setup finished or not.
+*/ -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "hangar.fullname" . }}-test
+  labels:
+    {{- include "hangar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: health
+      image: {{ default (include "hangar.image" (dict "root" . "role" "frontend")) .Values.tests.image }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: ["sh", "-c"]
+      args:
+        - |
+          set -u
+          screens="http://{{ include "hangar.frontend" . }}/"
+          health="http://{{ include "hangar.backend" . }}:8080/actuator/health"
+          if ! wget -q -T 10 -O /tmp/home "$screens"; then
+            echo "FAILED: home page ($screens) does not answer 200."; exit 1
+          fi
+          if ! grep -qi "<html" /tmp/home; then
+            echo "FAILED: home page ($screens) is not the Hangar screens."; exit 1
+          fi
+          echo "OK: home page"
+          if ! wget -q -T 10 -O /tmp/health "$health"; then
+            echo "FAILED: server health check ($health) does not answer 200."; exit 1
+          fi
+          if ! grep -q '"status":"UP"' /tmp/health; then
+            echo "FAILED: server health check ($health) is not UP: $(cat /tmp/health)"; exit 1
+          fi
+          echo "OK: server health check UP"
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

@@ -1,0 +1,156 @@
+{{- /*
+Hangar screens (RG-INSTALLATION-001, -005): static files, several replicas. When docker.enabled, the pod also runs the
+relay of the docker repository ports (RG-INSTALLATION-007): it terminates TLS with the given certificate and tells the
+server which port the client used (X-Hangar-Port-Docker), as the load balancer of the local stack does.
+*/ -}}
+{{- $frontend := include "hangar.frontend" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $frontend }}
+  labels:
+    {{- include "hangar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  {{- if not .Values.frontend.autoscaling.enabled }}
+  replicas: {{ .Values.frontend.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "hangar.selector" . | nindent 6 }}
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        {{- include "hangar.selector" . | nindent 8 }}
+        app.kubernetes.io/component: frontend
+      annotations:
+        {{- if .Values.docker.enabled }}
+        checksum/relay: {{ include (print $.Template.BasePath "/docker-relay.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.frontend.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "hangar.serviceAccount" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "hangar.selector" . | nindent 20 }}
+                    app.kubernetes.io/component: frontend
+      {{- with .Values.frontend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.frontend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: screens
+          image: {{ include "hangar.image" (dict "root" . "role" "frontend") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+        {{- if .Values.docker.enabled }}
+        - name: docker-relay
+          image: {{ .Values.docker.relay.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["nginx", "-c", "/etc/hangar-relay/nginx.conf", "-g", "daemon off;"]
+          ports:
+            - name: relay-health
+              containerPort: 8099
+          readinessProbe:
+            httpGet:
+              path: /relay/health
+              port: relay-health
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          resources:
+            {{- toYaml .Values.docker.relay.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: relay-config
+              mountPath: /etc/hangar-relay
+              readOnly: true
+            {{- if .Values.docker.tls.secretName }}
+            - name: relay-tls
+              mountPath: /etc/hangar-relay-tls
+              readOnly: true
+            {{- end }}
+        {{- end }}
+      {{- if .Values.docker.enabled }}
+      volumes:
+        - name: relay-config
+          configMap:
+            name: {{ include "hangar.docker" . }}-relay
+        {{- if .Values.docker.tls.secretName }}
+        - name: relay-tls
+          secret:
+            secretName: {{ .Values.docker.tls.secretName }}
+        {{- end }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $frontend }}
+  labels:
+    {{- include "hangar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "hangar.selector" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

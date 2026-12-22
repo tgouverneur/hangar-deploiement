@@ -1,0 +1,4 @@
+# Not packaged into the chart.
+.git/
+*.tgz
+essai/

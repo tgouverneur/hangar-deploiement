@@ -71,6 +71,18 @@ aucun secret affiché. Les essais positifs et négatifs sont datés dans `hangar
 `tests/*.sh` : tests de ce dépôt, joués par `outils/controler.sh deploiement` (dont l'arrêt brutal sous charge, `tests/repartiteur.sh`). `origine/` : mise en route de nexus-public
 (point de comparaison, D-007), tenue par un autre lot.
 
+## Kubernetes : le chart Helm (`chart/hangar`, X-012)
+
+Chart officiel (D-030) : serveurs et écrans à plusieurs répliques, Ingress (HTTPS en amont, D-031), mise à l'échelle,
+PostgreSQL et S3 de l'exploitant (Secrets), jeton de setup dans les journaux des serveurs. Mode d'emploi (anglais) :
+`chart/hangar/README.md` ; règles : `hangar-analysis/modules/installation/regles.md` (RG-INSTALLATION-001 à -011).
+
+| Quoi | Commande |
+|---|---|
+| contrôle sans cluster (rendu, refus avec le message de la règle) | `tests/chart.sh` (joué par `outils/controler.sh deploiement`) |
+| essai sur kind (installation, test, mise à jour sous lectures continues, échec et retour arrière, désinstallation) | `outils/verrou.sh executer pile-2 --attente 3600 -- outils/essai-chart-kind.sh` (outils dans `<racine>/.outils/`) |
+| paquet du chart et envoi OCI (étape du pipeline de publication) | `outils/publication-chart.sh <X.Y.Z> [--registre oci://…]` : registre local permis, tout autre seulement avec `HANGAR_PUBLIER=oui` (D-034 : jamais posé) |
+
 ## Arrêter
 
 ```sh
