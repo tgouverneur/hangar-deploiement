@@ -160,5 +160,13 @@ if ! compose up -d --remove-orphans --wait --wait-timeout "$ATTENTE"; then
 fi
 # Le répartiteur résout les noms des instances à son démarrage : rechargé pour suivre celles qui viennent d'être recréées.
 compose exec -T repartiteur nginx -c /etc/nginx/repartiteur/nginx.conf -s reload >/dev/null 2>&1 || echec "rechargement du répartiteur en échec"
+# Serveur TLS d'essai (Q-COQUILLE-009) : sa configuration (serveur-tls/) est lue au démarrage ; si elle a changé depuis le
+# dernier lancement de cette pile (empreinte dans .etat/serveur-tls-<pile>.txt), il est relancé (certificats régénérés).
+tls="$(cd "$DEPLOIEMENT" && find serveur-tls -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)"
+if [[ "$(cat "$DEPLOIEMENT/.etat/serveur-tls-$p.txt" 2>/dev/null || true)" != "$tls" ]]; then
+  compose restart serveur-tls >/dev/null 2>&1 || echec "relance du serveur TLS d'essai en échec"
+  info "serveur TLS d'essai relancé (configuration changée)"
+  printf '%s\n' "$tls" > "$DEPLOIEMENT/.etat/serveur-tls-$p.txt"
+fi
 "$OUTILS/sante.sh" --attente 60 || echec "pile lancée mais pas en bonne santé"
 ok "Hangar tourne : http://localhost:$(valeur_env HANGAR_PORT_HTTP 8080)/ (pile $p)"
