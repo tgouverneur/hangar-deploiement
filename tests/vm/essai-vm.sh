@@ -107,12 +107,16 @@ controle "contrôles groupés : rien écrit (/etc/hangar, /opt/hangar absents ; 
   dans bash -c "[ ! -e /etc/hangar ] && [ ! -e /opt/hangar ] && ! command -v docker"
 dans bash -c 'pkill -f "http[.]server 443"; mv -f /etc/os-release.essai /etc/os-release'
 attendre 20 dans bash -c '! ss -Hltn "sport = :443" | grep -q .'
-# Essai X-013 : --registry sans le chemin des images (ancienne convention, hôte seul) : Docker est posé, puis l'image est
-# refusée ; le message nomme la référence fautive et ce qui reste sur la machine (Docker, pas Hangar), et le journal.
-installeur mauvais-registre install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
-controle "--registry sans chemin : code $code, référence fautive affichée (10.0.2.2:5000/hangar-backend@sha256:…)" \
-  bash -c "[ $code -eq 1 ] && grep -qE 'Cannot download the image 10\.0\.2\.2:5000/hangar-backend@sha256:[0-9a-f]{64} of Hangar $N: ' '$travail/mauvais-registre.txt'"
-controle "--registry sans chemin : « Docker … was installed and is kept; Hangar was not installed. », pas « Nothing was installed »" \
+# Essai X-013 : --registry sans le chemin des images (hôte seul, ancienne convention) : refusé avant toute action, code 2.
+installeur registre-sans-chemin install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+controle "--registry sans chemin : refusé avant toute action (« --registry: use <host[:port]>/<path> … »), code $code, pas de Docker" \
+  bash -c "[ $code -eq 2 ] && grep -qF -- '--registry: use <host[:port]>/<path>' '$travail/registre-sans-chemin.txt' && ! docker exec $NOM sh -c 'command -v docker'"
+# --registry vers un chemin où les images ne sont pas : Docker est posé, puis l'image est refusée ; le message nomme la
+# référence fautive, ce que Docker a répondu, ce qui reste sur la machine (Docker, pas Hangar) et le journal.
+installeur mauvais-registre install --hostname "$HOTE" --registry 10.0.2.2:5000/inconnu --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+controle "image introuvable : code $code, référence fautive affichée (10.0.2.2:5000/inconnu/hangar-backend@sha256:…)" \
+  bash -c "[ $code -eq 1 ] && grep -qE 'Cannot download the image 10\.0\.2\.2:5000/inconnu/hangar-backend@sha256:[0-9a-f]{64} of Hangar $N: ' '$travail/mauvais-registre.txt'"
+controle "image introuvable : « Docker … was installed and is kept; Hangar was not installed. », pas « Nothing was installed »" \
   bash -c "grep -qE 'Docker [0-9.]+ was installed and is kept; Hangar was not installed\.' '$travail/mauvais-registre.txt' && ! grep -q 'Nothing was installed' '$travail/mauvais-registre.txt'"
 controle "échec : « Installer log: /var/log/hangar/installer.log » affiché" sortie_a mauvais-registre "Installer log: /var/log/hangar/installer.log"
 controle "échec : rien de Hangar posé (/opt/hangar absent)" dans bash -c "[ ! -e /opt/hangar ]"
