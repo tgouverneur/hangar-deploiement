@@ -12,7 +12,9 @@ from commun import lancer, nouvelle_serie, publier, images
 
 n, _, _ = nouvelle_serie()
 if publier(n) != 0: sys.exit("publication locale en échec")
-backend, frontend = images(n)
+# Le fichier des versions nomme le registre vu d'une VM (10.0.2.2:5000) ; le poste le joint par 127.0.0.1:5000, où les images
+# sont poussées (outils/publication-locale.sh) : même registre, mêmes images.
+backend, frontend = (i.replace("10.0.2.2:5000/", "127.0.0.1:5000/", 1) for i in images(n))
 for i in (backend, frontend):
     if lancer("docker", "pull", "-q", i) != 0: sys.exit(f"image {i} introuvable dans le registre de l'essai")
 essai = ["bash", "outils/essai-chart-kind.sh", "--backend", backend, "--frontend", frontend]
