@@ -11,7 +11,8 @@ python3 politique.py <base> <mot de passe admin> <projet>, depuis l'hôte, dans 
   backend-2 refuse la création d'un utilisateur dont le mot de passe ne suit pas la politique (400, champ password, code
   securite.password.policy, le message réglé), accepte un mot de passe conforme (201), refuse le changement vers un mot de
   passe non conforme et accepte un changement conforme (204) ; « abc12xyz », dont seule une partie correspond, est
-  accepté ; backend-1, sans politique, accepte le mot de passe court ;
+  accepté ; backend-1, sans politique du déploiement, accepte un mot de passe sans chiffres (celle du setup, s'il y en a
+  une, est suivie : RG-SECURITE-152) ;
 - backend-2 est toujours relancé avec sa configuration d'origine, utilisateurs d'essai supprimés.
 Code 0 si tout passe.
 """
@@ -150,7 +151,10 @@ try:
     c, js = api(2, 'PUT', f'/security/local-users/{u2}/password', {'password': 'x99y', 'ticket': js.get('ticket')})
     verif('backend-2, changement vers « x99y » accepté', c, 204)
 
-    verif('backend-1 (sans politique), création, « court » accepté', api(1, 'POST', '/security/local-users', utilisateur(u1, 'court'))[0], 201)
+    # Sans chiffres, mais assez long pour la politique choisie au setup d'une pile neuve (X-014, RG-SECURITE-152 : 8
+    # caractères au moins pour la démonstration) : seule l'expression de backend-2 le refuserait.
+    verif('backend-1 (sans politique du déploiement), création, « sans-chiffres » accepté',
+          api(1, 'POST', '/security/local-users', utilisateur(u1, 'sans-chiffres'))[0], 201)
 finally:
     for i, u in ((2, u2), (1, u1)):
         api(i, 'DELETE', f'/security/users/local/{u}')

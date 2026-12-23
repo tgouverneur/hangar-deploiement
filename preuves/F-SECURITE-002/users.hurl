@@ -14,14 +14,16 @@ jsonpath "$.authenticated" == true
 GET {{base}}/api/v1/security/users?source=local
 HTTP 200
 [Asserts]
-jsonpath "$.items[*].userId" includes "admin"
+jsonpath "$.items[*].userId" contains "{{utilisateur}}"
 jsonpath "$.items[*].userId" includes "anonymous"
 jsonpath "$.items[0].source" == "local"
 
-GET {{base}}/api/v1/security/users?source=local&q=ADM
+# Début d'identifiant sans casse : « ALI » trouve alice (compte de la démonstration ; « admin » n'existe plus sur une pile
+# neuve, X-014).
+GET {{base}}/api/v1/security/users?source=local&q=ALI
 HTTP 200
 [Asserts]
-jsonpath "$.items[*].userId" includes "admin"
+jsonpath "$.items[*].userId" contains "alice"
 jsonpath "$.items[*].userId" not includes "anonymous"
 
 POST {{base}}/api/v1/session

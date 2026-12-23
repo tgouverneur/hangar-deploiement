@@ -72,8 +72,11 @@ export async function journaux(ctx: Ctx, nom: string): Promise<Map<string, strin
 
 /** Les lignes JSON du journal d'audit des deux instances qui contiennent `marque`. */
 export async function audit(ctx: Ctx, marque: string) {
-  const tout = [...(await journaux(ctx, 'audit/audit.log')).values()].join('\n');
-  return tout.split('\n').filter((l) => l.includes(marque)).map((l) => JSON.parse(l));
+  // La fin de 100 Ko d'un journal plus long commence au milieu d'une ligne : cette ligne coupée est écartée (vu à la
+  // vérification SECURITE X-014 : JSON.parse en échec quand la marque tombait dans la ligne coupée).
+  const entiers = [...(await journaux(ctx, 'audit/audit.log')).values()]
+    .map((t) => (new TextEncoder().encode(t).length >= 102400 || !t.startsWith('{') ? t.slice(t.indexOf('\n') + 1) : t));
+  return entiers.join('\n').split('\n').filter((l) => l.includes(marque)).map((l) => JSON.parse(l));
 }
 
 /** Le contrôle de santé `nom` de chaque instance (GET /health/{id}). */
