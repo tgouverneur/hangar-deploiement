@@ -2,7 +2,8 @@
 # Essai du délai de santé de l'installeur VM (essai X-013 : une petite machine lente a mis 1 119 s à démarrer le serveur) :
 # une machine bridée (un quart de processeur) et un délai plus court que le démarrage réel (--timeout 60) fait finir l'installation par le code 5, « installé, démarre
 # encore », avec les commandes status et token ; Hangar continue de démarrer seul, status passe à « Health: OK », et
-# install.sh token rend le jeton. Machine Debian 13 vierge (tests/vm/conteneur.sh), supprimée en sortant. Pile d'essai :
+# install.sh token rend le jeton ; hangar.service reste actif (jamais en échec) et status est cohérent ; l'autorité
+# d'essai suffit dans la confiance du système (essai négatif : retirée, Docker relancé, le tirage échoue). Machine Debian 13 vierge (tests/vm/conteneur.sh), supprimée en sortant. Pile d'essai :
 #
 #   outils/verrou.sh executer pile-1 --attente 3600 -- tests/vm/essai-delai.sh <N> [--sortie d]
 #
@@ -31,9 +32,10 @@ controle() { local d="$1"; shift; if "$@"; then ok "$d"; else erreur "$d"; r=1; 
 dans() { docker exec -i "$NOM" "$@"; }
 
 "$MACHINE" demarrer || echec "machine d'essai"
-dans mkdir -p /usr/local/share/ca-certificates /etc/docker/certs.d/10.0.2.2:5000
+# Autorité d'essai : confiance du système seulement, pas de /etc/docker/certs.d. Docker, posé ensuite par l'installeur,
+# lit la confiance du système à son démarrage (ce que dit le guide pour assistants ; vérifié en fin d'essai).
+dans mkdir -p /usr/local/share/ca-certificates
 docker cp "$SORTIE/tls/ca.pem" "$NOM:/usr/local/share/ca-certificates/hangar-essai.crt" >/dev/null
-docker cp "$SORTIE/tls/ca.pem" "$NOM:/etc/docker/certs.d/10.0.2.2:5000/ca.crt" >/dev/null
 dans update-ca-certificates >/dev/null 2>&1
 dans curl -fsS -o /root/install.sh "$SITE/releases/$N/install.sh" || echec "installeur de $N introuvable sur le site de l'essai"
 
@@ -51,11 +53,33 @@ controle "message : commandes status et token, journaux" \
 docker update --cpus "$(nproc)" "$NOM" >/dev/null || true
 controle "pas de « Failed » ni de « Nothing was installed »" bash -c "! grep -qE 'Failed|Nothing was installed' '$travail/install.txt'"
 controle "start_period du serveur au délai (60 s)" dans grep -q 'start_period: 60s' "/opt/hangar/versions/$N/compose.yml"
+controle "images tirées sans /etc/docker/certs.d (autorité dans la confiance du système, Docker posé après)" \
+  bash -c "! docker exec $NOM test -e /etc/docker/certs.d"
+# Le service systemd ne bloque pas sur la santé : il est actif dès que les conteneurs sont lancés, jamais en échec.
+attendre 120 dans bash -c '[ "$(systemctl is-active hangar.service)" = active ]'
+controle "hangar.service actif pendant que Hangar démarre (pas en échec)" dans bash -c '[ "$(systemctl is-active hangar.service)" = active ]'
+dans bash /opt/hangar/bin/install.sh status > "$travail/status-1.txt" 2>&1 || true
+controle "status pendant le démarrage : « Health: STARTING » ou « Health: OK », jamais « Service: failed » ($(grep -o 'Health: [A-Z ]*' "$travail/status-1.txt" | head -1))" \
+  bash -c "grep -qE '^Health: (STARTING|OK)' '$travail/status-1.txt' && ! grep -q 'Service: failed' '$travail/status-1.txt'"
 sain() { dans bash /opt/hangar/bin/install.sh status >/dev/null 2>&1; }
 debut=$(date +%s)
 attendre 1800 sain
 controle "Hangar devient sain seul ($(( $(date +%s) - debut )) s après la fin de l'installeur) : status « Health: OK »" sain
+dans bash /opt/hangar/bin/install.sh status > "$travail/status-2.txt" 2>&1 || true
+controle "status une fois sain : « Service: active, enabled at boot » et « Health: OK »" \
+  bash -c "grep -qxF 'Service: active, enabled at boot' '$travail/status-2.txt' && grep -qx 'Health: OK' '$travail/status-2.txt'"
 code=0; dans bash /opt/hangar/bin/install.sh token > "$travail/token.txt" 2>&1 || code=$?
 controle "install.sh token : « Open: https://$HOTE/ » et un jeton (non affiché), code $code" \
   bash -c "[ $code -eq 0 ] && grep -qxF 'Open: https://$HOTE/' '$travail/token.txt' && grep -qE '^Setup token: [A-Za-z0-9_-]{43} \(single use\)$' '$travail/token.txt'"
+# Essai négatif de l'autorité : retirée de la confiance du système et Docker relancé, la même image n'est plus tirée
+# (erreur de certificat) ; Docker ne lit donc la confiance du système qu'à son démarrage.
+# Par son étiquette (toujours demandée au registre), lue dans images.json de la publication d'essai.
+image="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["proxy"]["reference"])' "$SORTIE/$N/images.json")"
+controle "image du proxy tirée de nouveau ($image)" dans docker pull -q "$image"
+dans rm -f /usr/local/share/ca-certificates/hangar-essai.crt
+dans update-ca-certificates --fresh >/dev/null 2>&1
+dans systemctl restart docker
+code=0; dans docker pull -q "$image" > "$travail/pull.txt" 2>&1 || code=$?
+controle "sans l'autorité dans le système, Docker relancé : tirage refusé (certificat), code $code" \
+  bash -c "[ $code -ne 0 ] && grep -qiE 'x509|certificate' '$travail/pull.txt'"
 exit "$r"

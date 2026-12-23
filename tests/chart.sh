@@ -81,6 +81,7 @@ grep -qE "$REF" "$rendu" && ok "essai négatif : une référence interne est rec
 notes="$(cat "$CHART/templates/NOTES.txt")"
 grep -q "always the same token" <<<"$notes" && ok "notes : le même jeton sur chaque serveur" || { erreur "notes : jeton identique non dit"; r=1; }
 grep -q "/api/v1/setup" <<<"$notes" && ok "notes : vérification par l'Ingress (curl)" || { erreur "notes : vérification par l'Ingress absente"; r=1; }
+grep -q -- "--hide-notes" <<<"$notes" && ok "notes : helm test --hide-notes (le résultat ne se perd pas dans les notes)" || { erreur "notes : helm test sans --hide-notes"; r=1; }
 
 # Refus avec le message de la règle.
 refuse "sans registre d'images (RG-INSTALLATION-001)" "Set image.registry: no public registry is configured yet." \

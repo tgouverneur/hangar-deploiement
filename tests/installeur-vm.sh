@@ -84,6 +84,39 @@ attendu "demande falsifiée (version) refusée et retirée" 1 "Refused update re
 printf '{"id": "6f1b0a52-6d7e-4f6b-9d55-3f3b5d3f2a11", "version": "1.1.0", "requestedBy": "admin", "requestedAt": "2026-12-22T10:00:00Z"}' > "$T/data/hangar/update/request.json"
 attendu "demande valable lue" 0 "^6f1b0a52-6d7e-4f6b-9d55-3f3b5d3f2a11 1\.1\.0 admin$" -- take
 
+# status (essai X-013, 2e) : le service systemd ne reste pas en échec quand Hangar tourne ; « Health » dit OK, STARTING
+# ou NOT OK ; jamais « Service: failed » à côté de « Health: OK ». Docker et systemd sont simulés.
+statut() { # <état systemd> <états des conteneurs (une ligne par service, « ; » entre lignes)> <sain 0|1>
+  HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; SVC="$2"; ETATS="$3"; SAIN="$4"; T="$5"
+    load_conf() { return 0; }; apply_options() { :; }; installed_version() { echo 9.9.9; }; log() { :; }
+    am_root() { return 0; }; setup_state() { echo required; }; healthy() { [[ $SAIN == 1 ]]; }
+    compose() { tr ";" "\n" <<< "$ETATS"; }
+    systemctl() { case "$1" in
+        is-active) cat "$T/svc" 2>/dev/null || echo "$SVC" ;; is-enabled) echo enabled ;;
+        start) echo active > "$T/svc"; echo "start $2" >> "$T/appels" ;; reset-failed) echo "reset $2" >> "$T/appels" ;; esac; }
+    HOSTNAME_=hangar.example.org HTTPS_PORT=443 PROXY_DIR="$T/proxy" OPT=/opt/hangar PROJECT=hangar
+    do_status' _ "$I" "$@" "$T/statut"
+}
+sains="postgres running healthy;backend running healthy;frontend running healthy;proxy running healthy"
+mkdir -p "$T/statut"; rm -f "$T/statut/svc" "$T/statut/appels"
+attendu "status : service en échec mais Hangar sain → service relancé, « Service: active », « Health: OK », code 0" 0 \
+  "Service: active, enabled at boot" -- statut failed "$sains" 1
+grep -q "^start hangar.service$" "$T/statut/appels" 2>/dev/null && bon "status : hangar.service relancé (état recalculé)" || faux "status : service en échec laissé tel quel"
+rm -f "$T/statut/svc" "$T/statut/appels"
+out="$(statut failed "$sains" 1 2>&1 || true)"
+if grep -q "Service: failed" <<<"$out" && grep -q "Health: OK" <<<"$out"; then faux "status se contredit : ${out:0:300}"; else bon "status : jamais « Service: failed » avec « Health: OK »"; fi
+rm -f "$T/statut/svc" "$T/statut/appels"
+attendu "status : serveur encore « starting » → « Health: STARTING », suivre les journaux, code 1" 1 \
+  "Health: STARTING .*logs -f backend" -- statut active "postgres running healthy;backend running starting;frontend running healthy;proxy running healthy" 0
+attendu "status : serveur arrêté → « Health: NOT OK », code 1" 1 \
+  "Health: NOT OK" -- statut active "postgres running healthy;backend exited ;frontend running healthy;proxy running healthy" 0
+rm -f "$T/statut/svc" "$T/statut/appels"
+attendu "status : service en échec et serveur arrêté → pas relancé, « Service: failed », « Health: NOT OK »" 1 \
+  "Service: failed.*" -- statut failed "postgres running healthy;backend exited ;frontend running healthy;proxy running healthy" 0
+[[ ! -e "$T/statut/appels" ]] && bon "status : rien relancé quand Hangar ne tourne pas" || faux "status : relance alors que Hangar est arrêté"
+unite="$(HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; declare -f render_units' _ "$I")"
+grep -q -- "--wait" <<<"$unite" && faux "hangar.service attend encore la santé (--wait)" || bon "hangar.service n'attend pas la santé des conteneurs (pas de --wait)"
+
 # Pipeline : installeur marqué, fichier des versions, garde de publication.
 P="$D/publication"
 attendu "installeur marqué de sa version" 0 "installeur 2\.0\.0" -- "$P/installeur.sh" 2.0.0 --sortie "$T/pub/2.0.0" --versions-url https://site.example.org/releases/versions.json

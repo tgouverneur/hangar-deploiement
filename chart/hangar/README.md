@@ -57,7 +57,7 @@ the address, enter the token and finish the setup: until then, Hangar only serve
 Check the installation at any time:
 
 ```sh
-helm test hangar -n hangar
+helm test hangar -n hangar --hide-notes    # ends with "Phase: Succeeded"
 ```
 
 ## Main values
