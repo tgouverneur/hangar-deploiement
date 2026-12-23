@@ -6,7 +6,8 @@
 #                                [--adresse-site https://10.0.2.2:5443]   (adresse du site vue des clients ; défaut 127.0.0.1)
 #                                [--adresse-registre 10.0.2.2:5000]       (adresse du registre vue des clients ; défaut : l'hôte
 #                                                                          de --adresse-site, port 5000)
-#   outils/publication-locale.sh servir   [--sortie d]     sert le site construit en HTTPS sur 127.0.0.1:5443
+#   outils/publication-locale.sh servir   [--sortie d]     sert le site construit en HTTPS sur 127.0.0.1:5443, et relance le
+#                                                          registre local s'il est arrêté (images gardées dans son volume)
 #   outils/publication-locale.sh arreter  [--sortie d]     arrête le registre et le site locaux (les fichiers restent)
 #
 # Sortie (défaut <racine>/.publication) : <X.Y.Z>/ (images.json, chart, install.sh et sa somme), versions.json (le fichier
@@ -136,7 +137,7 @@ EOF
 }
 
 case "$action" in
-  servir) servir; exit 0 ;;
+  servir) registre; servir; exit 0 ;;
   arreter)
     docker rm -f hangar-publication-site hangar-publication-registre >/dev/null 2>&1 || true
     ok "registre et site locaux arrêtés (fichiers gardés dans $SORTIE, volume hangar-publication-registre gardé)"
