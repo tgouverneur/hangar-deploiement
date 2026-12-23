@@ -17,7 +17,7 @@ def controle(cond, m):
     if not cond: defauts.append(m)
 
 n, _, _ = nouvelle_serie()
-controle(publier(n, "https://127.0.0.1:5443") == 0, f"publication locale de {n} : code 0")
+controle(publier(n) == 0, f"publication locale de {n} : code 0")
 D = SORTIE / n
 im = json.load(open(D / "images.json"))
 for c in ("backend", "frontend"):
