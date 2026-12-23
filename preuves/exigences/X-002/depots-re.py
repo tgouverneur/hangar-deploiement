@@ -1,5 +1,6 @@
 """X-002, rattrapage E, DEPOTS (webhook global « repository ») : les deux instances appelées directement, sur le réseau interne.
-python depots-re.py <mot de passe admin>. Code 0 si tout passe.
+python depots-re.py <mot de passe admin> [compte admin, « admin » par défaut ; X-014 : sur une pile neuve,
+le compte créé par le setup (HANGAR_DEMO_UTILISATEUR)]. Code 0 si tout passe.
 
 - un webhook global « repository » créé sur une instance est suivi par l'autre en 5 s au plus (D-009) ;
 - un dépôt créé sur l'autre instance, modifié sur la première, supprimé sur l'autre : exactement un appel CREATED, un
@@ -12,7 +13,8 @@ import base64, json, sys, time, urllib.request, urllib.error, uuid
 API = {1: 'http://backend-1:8080/api/v1', 2: 'http://backend-2:8080/api/v1'}
 RECEPTEUR = 'http://recepteur-webhooks:8080'
 P = sys.argv[1]
-BASIC = 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode()
+COMPTE = sys.argv[2] if len(sys.argv) > 2 else 'admin'
+BASIC = 'Basic ' + base64.b64encode(f'{COMPTE}:{P}'.encode()).decode()
 ok = ko = 0
 
 

@@ -15,8 +15,29 @@ sont remises comme avant ; les dépôts sont supprimés.
 import base64, json, os, re, subprocess, sys, time, urllib.request, urllib.error, uuid
 
 BASE, P, PROJET = sys.argv[1], sys.argv[2], sys.argv[3]
+
+
+def compte_admin(mdp):
+    """Administrateur de la pile (X-014, RG-SECURITE-151 : plus de compte « admin » sur une pile neuve) : celui que le
+    setup de la démonstration crée (.env : HANGAR_DEMO_UTILISATEUR, HANGAR_DEMO_MOT_DE_PASSE) ; à défaut, « admin »."""
+    import os, pathlib
+    def lire(cle):
+        if os.environ.get(cle):
+            return os.environ[cle]
+        for f in ('.env', '.env.example'):
+            p = pathlib.Path(__file__).resolve().parents[3] / f
+            if p.is_file():
+                for ligne in p.read_text(encoding='utf-8').splitlines():
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
+
+COMPTE, P = compte_admin(P)
 ICI = os.path.dirname(os.path.abspath(__file__))
-BASIC = 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode()
+BASIC = 'Basic ' + base64.b64encode(f'{COMPTE}:{P}'.encode()).decode()
 ok = ko = 0
 
 
