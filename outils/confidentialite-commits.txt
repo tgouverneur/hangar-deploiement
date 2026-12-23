@@ -2,3 +2,4 @@
 # Une empreinte COMPLÈTE (40 caractères) par ligne, suivie du dépôt et de la raison. Toute autre occurrence reste refusée.
 # Ajouter une ligne demande une décision (DECISIONS.md) : l'historique publié n'est pas réécrit.
 fa920e62fe301f15dcf6d43180690836f7523ae2 hangar-analysis D-016 : valeur par défaut du chiffrement MyBatis de nexus-public (publique dans son code source), masquée dans l'arbre depuis le commit suivant
+29fa4a5e798d90642c4904a125fc8d382c0379c9 hangar-deploiement D-037 : mot de passe administrateur par défaut de nexus-public (public dans son code source), ajouté par une preuve X-014 de SECURITE et retiré de l'arbre par 95e3696
