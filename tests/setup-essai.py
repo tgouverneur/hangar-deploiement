@@ -89,8 +89,8 @@ verifier(s == 200 and j.get("required") is True and j.get("session") is False an
          f"GET /api/v1/setup sans session : {s}, required={j and j.get('required')}, étapes cachées")
 s, j, _ = appel("GET", "/api/v1/repositories")
 verifier(s == 503 and code(j) == "setup.required", f"GET /api/v1/repositories avant le setup : {s} {code(j)}")
-s, j, _ = appel("GET", "/service/rest/v1/status")
-verifier(s in (404, 503), f"autre adresse d'API avant le setup : {s}")
+s, j, _ = appel("GET", "/api/v1/security/users")
+verifier(s == 503 and code(j) == "setup.required", f"GET /api/v1/security/users avant le setup : {s} {code(j)}")
 for nom in ("admin", "administrator", UTIL):
     s, j, _ = appel("POST", "/api/v1/session", {"username": nom, "password": secrets.token_urlsafe(12)})
     verifier(s != 200, f"connexion « {nom if nom != UTIL else 'compte prévu'} » avant le setup refusée : {s} {code(j)}")
