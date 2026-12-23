@@ -130,10 +130,18 @@ TYPE = 'blobstore.delete-temp-files'
 
 def journaux():
     vus = []
+    # Toutes les pages : une pile gardée d'un rejeu à l'autre a plus de 100 journaux de ce type par instance, et les plus
+    # récents (ceux de l'essai) ne sont pas sur la première page.
     for i in inst:
-        for f in a.req(1, 'GET', f'/logs/instances/{i}/files?size=100&q={TYPE}')[1].get('items', []):
-            if f['name'].startswith(f'tasks/{TYPE}-'):
-                vus.append((f['name'], f['name'].rsplit('-', 1)[1][:12], i))
+        page = 0
+        while True:
+            rep = a.req(1, 'GET', f'/logs/instances/{i}/files?size=100&page={page}&q={TYPE}')[1]
+            for f in rep.get('items', []):
+                if f['name'].startswith(f'tasks/{TYPE}-'):
+                    vus.append((f['name'], f['name'].rsplit('-', 1)[1][:12], i))
+            page += 1
+            if page >= (rep.get('page') or {}).get('totalPages', 1):
+                break
     return vus
 
 

@@ -4,3 +4,6 @@
 git@git\.espix\.net
 # Signature des commits rédigés avec l'agent (attribution imposée).
 noreply@anthropic\.com
+# Adresse inventée hors plage de l'essai négatif de [confidentialite], citée dans OUTILS.md de hangar-analysis (description
+# de l'essai, rattrapage F) : permise dans ce seul fichier ; partout ailleurs (essais de l'outil compris), toujours refusée.
+(^|:)OUTILS\.md:[0-9]+:agent@Charts\.Hors-Plage\.BE$

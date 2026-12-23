@@ -1,17 +1,17 @@
 // preuve: seule (royaumes de la grappe changés puis remis)
 // F-SECURITE-057 connexion SAML, F-SECURITE-056 (RG-SECURITE-119, 121 ; Q-SECURITE-003) : réglages SAML de la démonstration
-// relus et réenregistrés tels quels (200) ; royaume saml mis en usage ; dans un navigateur, « Sign in with your
+// relus et réenregistrés, métadonnées du fournisseur rechargées chez Keycloak (200) ; royaume saml mis en usage ; dans un navigateur, « Sign in with your
 // organisation » mène à Keycloak (ssouser, groupe hangar-sso-developers), dont la réponse SAML revient à /saml : connecté sur
 // la page demandée, sans être administrateur, sans adresse de déconnexion chez le fournisseur ; copie locale saml/ssouser
 // avec son groupe comme rôle externe (son rôle de correspondance donne demo-deploy). Sign out ferme la session de Hangar.
 // Royaumes d'avant remis, copie locale supprimée.
 import { api, expect, test } from '../aide-ecrans';
-import { HANGAR_LOCAL, connexionKeycloak, remettreRoyaumes, royaumeSso } from '../aide-sso';
+import { HANGAR_LOCAL, connexionKeycloak, reglagesSamlAJour, remettreRoyaumes, royaumeSso } from '../aide-sso';
 
 test('Connexion SAML par Keycloak', async ({ page }) => {
   test.setTimeout(120_000);
   const ctx = await api();
-  const reglages = await (await ctx.get('/api/v1/security/saml')).json();
+  const reglages = await reglagesSamlAJour(ctx);
   const r = await ctx.put('/api/v1/security/saml', { headers: ctx.xsrf, data: reglages });
   expect(r.status(), await r.text()).toBe(200);
   expect(await r.json()).toMatchObject({ entityId: 'urn:hangar:saml', usernameAttribute: 'username' });
@@ -50,7 +50,7 @@ test('Connexion SAML par Keycloak', async ({ page }) => {
 test('SAML : rôle par défaut quand aucun groupe ne correspond', async ({ browser }) => {
   test.setTimeout(150_000);
   const ctx = await api();
-  const reglages = await (await ctx.get('/api/v1/security/saml')).json();
+  const reglages = await reglagesSamlAJour(ctx);
   const r = await ctx.put('/api/v1/security/saml', { headers: ctx.xsrf, data: { ...reglages, defaultRole: 'demo-dev' } });
   expect(r.status(), await r.text()).toBe(200);
   const avant = await royaumeSso(ctx, 'saml');

@@ -10,6 +10,21 @@ import { APIRequestContext, Page, expect } from '@playwright/test';
 export const HANGAR_LOCAL = (process.env['BASE_URL'] ?? 'http://127.0.0.1:8080').replace('://127.0.0.1', '://localhost');
 export const SSO_MOT_DE_PASSE = process.env['HANGAR_SSO_MOT_DE_PASSE'] ?? '';
 
+/**
+ * Réglages SAML de Hangar, avec les métadonnées du fournisseur relues chez Keycloak (descripteur du royaume, à l'adresse que
+ * donnent les métadonnées enregistrées) : un Keycloak recréé tire de nouvelles clés de signature, et les métadonnées posées
+ * par [demo] ne valent plus (réponse SAML refusée, connexion qui reste sur /saml). C'est ce qu'un administrateur ferait :
+ * recharger les métadonnées du fournisseur. Rien d'autre n'est changé.
+ */
+export async function reglagesSamlAJour(ctx: APIRequestContext) {
+  const reglages = await (await ctx.get('/api/v1/security/saml')).json();
+  const m = String(reglages.idpMetadata ?? '').match(/Location="(https?:\/\/[^"]+\/realms\/[^/"]+\/protocol\/saml)"/);
+  expect(m, 'adresse SAML de Keycloak dans les métadonnées enregistrées').not.toBeNull();
+  const r = await ctx.get(`${m![1]}/descriptor`);
+  expect(r.status(), 'descripteur SAML de Keycloak').toBe(200);
+  return { ...reglages, idpMetadata: await r.text() };
+}
+
 /** Met en usage le seul royaume de connexion unique `sso` (après le royaume local) ; rend les royaumes d'avant. */
 export async function royaumeSso(ctx: APIRequestContext & { xsrf: Record<string, string> }, sso: 'saml' | 'oauth2') {
   const avant: string[] = (await (await ctx.get('/api/v1/security/realms')).json()).active;

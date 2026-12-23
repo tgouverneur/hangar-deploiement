@@ -52,3 +52,8 @@ cd741e334f03a8c8d7798bb1e4a38a501b924c2a:preuves/F-SOCLE-046/controles-saisie.hu
 cc3f90aaa84960d63967f9dba5099bf3a420dad5:preuves/exigences/X-002/securite-rb.py:generic-api-key:84
 cc3f90aaa84960d63967f9dba5099bf3a420dad5:preuves/exigences/X-002/securite-rb.py:generic-api-key:87
 cc3f90aaa84960d63967f9dba5099bf3a420dad5:preuves/exigences/X-002/securite-rb.py:generic-api-key:96
+
+# Rejeu complet X-012 à X-017 (2026-12-23), relu : nom de la variable du mot de passe administrateur de la pile et sa valeur d'essai de repli (valeur_env), pas un secret.
+44b34cd80084eccf55d9d9e2c6494215eccdc718:preuves/exigences/X-014/setup-aide.py:generic-api-key:74
+29fa4a5e798d90642c4904a125fc8d382c0379c9:preuves/exigences/X-014/setup-securite.py:generic-api-key:456
+/r/preuves/exigences/X-014/setup-aide.py:generic-api-key:74
