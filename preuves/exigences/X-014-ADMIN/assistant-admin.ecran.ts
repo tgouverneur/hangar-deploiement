@@ -131,6 +131,27 @@ test('installation neuve : jeton, chaque étape, récapitulatif, fin, connexion,
   await expect(page.getByText('Set up Hangar')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 
+  // Q-SECURITE-013, RG-SECURITE-153, F-ADMIN-158 (cas C115) : la ligne d'audit « installation terminée », lue à l'écran
+  // (Operations > Logs, fichier audit/audit.log de l'instance) : au nom de l'assistant, avec le compte créé, sans secret.
+  const instances = (await (await page.request.get('/api/v1/logs/instances')).json()).items as { id: string }[];
+  expect(instances).toHaveLength(1);
+  await page.goto(`/operations/logs/${encodeURIComponent(instances[0].id)}?file=audit/audit.log`);
+  const contenu = page.locator('pre.adm-pre');
+  await expect(contenu).toContainText('"domain":"setup"', { timeout: 30_000 });
+  const lignes = ((await contenu.textContent()) ?? '').split('\n').filter((l) => l.includes('"domain":"setup"'));
+  expect(lignes).toHaveLength(1);
+  const ligne = JSON.parse(lignes[0]) as { type: string; context: string; initiator: string; attributes: Record<string, string> };
+  expect(ligne.type).toBe('finished');
+  expect(ligne.context).toBe('system');
+  expect(ligne.initiator).toMatch(/^setup-wizard\/[0-9a-fA-F.:]+$/);
+  expect(ligne.attributes.administrator).toBe('x014a.ecran');
+  expect(ligne.attributes.administratorName).toBe('Essai Ecran');
+  expect(ligne.attributes.administratorRoles).toBe('hangar-admin');
+  expect(ligne.attributes.anonymousAccess).toBe('false');
+  const tout = (await contenu.textContent()) ?? '';
+  expect(tout.includes(mdp)).toBe(false);
+  expect(tout.includes(jeton)).toBe(false);
+
   // F-ADMIN-163, RG-ADMIN-123 : écran Updates ; « Check now » ; F-ADMIN-162, RG-ADMIN-122 : bandeau, « Dismiss ».
   await page.goto('/operations/updates');
   await expect(titre(page)).toHaveText('Updates');

@@ -118,6 +118,39 @@ class Client:
     def cookies_poses(self):
         return [v for k, v in (self.entetes.items() if self.entetes else []) if k.lower() == 'set-cookie']
 
+    def texte(self, chemin, base=None):
+        """GET d'une réponse en texte (contenu d'un fichier journal) : code HTTP et texte."""
+        r = urllib.request.Request((base or self.base) + '/api/v1' + chemin, headers={'Accept': 'text/plain, */*'})
+        try:
+            with self.ouvreur.open(r, timeout=120) as rep:
+                return rep.status, rep.read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as e:
+            return e.code, ''
+
+
+def audit_complet(c, base=None):
+    """Le journal d'audit de chaque instance, lu par l'API des journaux (F-ADMIN-050 et suivantes) : {instance: texte}."""
+    code, rep = c.appel('GET', '/logs/instances', base=base)
+    items = rep.get('items') if isinstance(rep, dict) else rep
+    textes = {}
+    for i in items or []:
+        code, t = c.texte(f'/logs/instances/{urllib.parse.quote(str(i.get("id")))}/files/content?name=audit/audit.log&last=1048576', base=base)
+        textes[i.get('id')] = t if code == 200 else None
+    return textes
+
+
+def lignes_fin_du_setup(textes):
+    lignes = []
+    for t in textes.values():
+        for l in (t or '').splitlines():
+            try:
+                j = json.loads(l)
+            except ValueError:
+                continue
+            if isinstance(j, dict) and j.get('domain') == 'setup' and j.get('type') == 'finished':
+                lignes.append(j)
+    return lignes
+
 
 def erreurs(rep):
     return [(e.get('field'), e.get('code'), e.get('message')) for e in (rep or {}).get('errors') or []]
@@ -565,6 +598,39 @@ def passe_api(inst):
           ('onboardingRequired' in valeurs, 'initialPasswordFile' in valeurs), (False, False))
     code, rep = al.appel('GET', '/security/anonymous')
     verif('F-ADMIN-115 : accès invité refusé, comme choisi à l\'étape « Guest access »', (code, rep.get('enabled')), (200, False))
+
+    # Q-SECURITE-013, RG-SECURITE-153, RG-ADMIN-111, F-ADMIN-158, F-SECURITE-117 (cas C115, C116) : la fin du setup écrit
+    # une seule ligne d'audit « installation terminée », au nom de l'assistant ; le « Finish » refusé de W17 n'en a écrit
+    # aucune. Journal d'audit des deux instances, lu par l'API des journaux avec le compte créé.
+    limite, lignes, textes = time.time() + 15, [], {}
+    while time.time() < limite:
+        textes = audit_complet(al)
+        lignes = lignes_fin_du_setup(textes)
+        if lignes:
+            break
+        time.sleep(1)
+    verif('C115 : audit.log des deux instances lisible par l\'API (200)', (len(textes), None in textes.values()), (2, False))
+    ligne = lignes[0] if lignes else {}
+    attr = ligne.get('attributes') or {}
+    verif('C115, C116 : une seule ligne setup / finished (rien pour le « Finish » refusé de W17)', len(lignes), 1)
+    verif('C115 : contexte system, initiateur setup-wizard/<adresse IP>',
+          (ligne.get('context'), bool(re.fullmatch(r'setup-wizard/[0-9a-fA-F.:]+', ligne.get('initiator') or ''))), ('system', True))
+    verif('C115 : compte créé et rôle administrateur',
+          (attr.get('administrator'), attr.get('administratorName'), attr.get('administratorEmail'), attr.get('administratorRoles')),
+          ('x014a.alice', 'Alice Essai', 'x014a.alice@example.org', 'hangar-admin'))
+    verif('C115 : choix de sécurité (royaumes, annuaire, SSO, invités, politique, session, clé, certificat)',
+          (attr.get('realms'), attr.get('ldap'), attr.get('ldapUrl'), attr.get('sso'), attr.get('anonymousAccess'),
+           attr.get('passwordMinimumLength'), attr.get('passwordRequireDigit'), attr.get('passwordPolicyFromDeployment'),
+           attr.get('sessionTimeoutMinutes'), bool(attr.get('encryptionKeyId')), attr.get('encryptionKeySource'),
+           attr.get('httpsCertificate')),
+          ('local', '', '', '', 'false', '12', 'false', 'false', '30', True, 'hangar', ''))
+    verif('C115 : tous les attributs sont du texte', all(isinstance(v, str) for v in attr.values()) and bool(attr), True)
+    valeur_cle = (cle or {}).get('key') or (((cle or {}).get('values') or {}).get('key') if isinstance((cle or {}).get('values'), dict) else None)
+    secrets_saisis = [s for s in (mdp_admin, mdp_smtp, jeton, inst.mdp_admin, valeur_cle) if s]
+    tout = '\n'.join(t or '' for t in textes.values())
+    verif('C115 : aucun secret (mots de passe saisis, jeton, valeur de la clé) dans la ligne ni dans tout audit.log',
+          (len(secrets_saisis), any(s in json.dumps(ligne) for s in secrets_saisis), any(s in tout for s in secrets_saisis)),
+          (5, False, False))
 
     # Contrôle des versions (F-ADMIN-160 à 163 ; M01 à M04, M06, M09).
     code, rep = al.appel('GET', '/updates')
