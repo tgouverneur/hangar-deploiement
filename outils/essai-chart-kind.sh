@@ -228,20 +228,22 @@ if [[ "$port_docker" =~ ^180[01][0-9]$ ]]; then
   NOEUD="$CLUSTER-worker"
   ip_cp="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CLUSTER-control-plane")"
   docker exec "$NOEUD" sh -c "echo '$ip_cp hangar.example.org' >> /etc/hosts"
-  docker cp "$travail/tls.crt" "$NOEUD:/tmp/essai-docker-ca.crt" >/dev/null
+  # /tmp des nœuds kind est un tmpfs, que « docker cp » ne voit pas (le fichier irait sous le tmpfs : curl code 77) :
+  # le certificat passe par l'entrée standard, hors de /tmp.
+  docker exec -i "$NOEUD" sh -c 'cat > /etc/essai-docker-ca.crt' < "$travail/tls.crt"
   CIBLE="hangar.example.org:$port_docker/demo/app:1.0"
-  code_v2="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert /tmp/essai-docker-ca.crt \
-    "https://hangar.example.org:$port_docker/v2/" 2>/dev/null)"
+  code_v2="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert /etc/essai-docker-ca.crt \
+    "https://hangar.example.org:$port_docker/v2/" 2>/dev/null || true)"
   controle "https://hangar.example.org:$port_docker/v2/ par le port de nœud, certificat du Secret approuvé : $code_v2 (200 ou 401)" \
     bash -c "[[ '$code_v2' =~ ^(200|401)$ ]]"
-  code_clair="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://hangar.example.org:$port_docker/v2/" 2>/dev/null)"
+  code_clair="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://hangar.example.org:$port_docker/v2/" 2>/dev/null || true)"
   controle "le même port en HTTP clair : refusé par le relais TLS ($code_clair)" bash -c "[[ ! '$code_clair' =~ ^(200|401)$ ]]"
   ctr_() { docker exec "$NOEUD" ctr -n k8s.io "$@"; }
   pousse_tire() {
     ctr_ images tag --force "essai.local/hangar/hangar-frontend:$VERSION" "$CIBLE" >/dev/null \
-      && ctr_ images push --tlscacert /tmp/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" >"$travail/push.txt" 2>&1 \
+      && ctr_ images push --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" >"$travail/push.txt" 2>&1 \
       && ctr_ images rm "$CIBLE" >/dev/null \
-      && docker exec "$NOEUD" ctr -n essai-docker images pull --tlscacert /tmp/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" \
+      && docker exec "$NOEUD" ctr -n essai-docker images pull --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" \
            >"$travail/pull.txt" 2>&1 \
       && docker exec "$NOEUD" ctr -n essai-docker images ls -q | grep -qxF "$CIBLE"
   }
