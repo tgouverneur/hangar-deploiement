@@ -21,9 +21,33 @@ Le gel est levé à la fin, quoi qu'il arrive ; le stockage, ses lignes et la t�
 """
 import base64, json, os, subprocess, sys, time, urllib.request, urllib.error, uuid
 
+
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument (même règle que securite-rf.py).
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')
+        for nom in ('.env', '.env.example'):
+            try:
+                for ligne in open(os.path.join(racine, nom), encoding='utf-8'):
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+            except OSError:
+                pass
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
+
 BASE, P, PROJET = sys.argv[1], sys.argv[2], sys.argv[3]
+COMPTE, P = compte_admin(P)
 ok = ko = 0
-basic = {'Authorization': 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode(), 'Accept': 'application/json'}
+basic = {'Authorization': 'Basic ' + base64.b64encode(f'{COMPTE}:{P}'.encode()).decode(), 'Accept': 'application/json'}
 GELE = 'The server is in read-only mode; changes are refused for now.'
 TAG = uuid.uuid4().hex[:8]
 SUPPRIMES = int(os.environ.get('X002_SUPPRIMES', '1000000'))
@@ -86,7 +110,7 @@ def req(m, path, body=None):
 
 def direct(instance, m, path, body=None):
     """À une instance donnée (backend-1 ou backend-2), sans le répartiteur ; identifiants passés par l'entrée standard."""
-    conf = [f'url = "http://{instance}:8080{path}"', f'request = "{m}"', f'user = "admin:{P}"', 'silent', 'show-error',
+    conf = [f'url = "http://{instance}:8080{path}"', f'request = "{m}"', f'user = "{COMPTE}:{P}"', 'silent', 'show-error',
             'header = "Accept: application/json"', 'write-out = "\\n%{http_code}"', 'max-time = 60']
     if body is not None:
         conf += ['header = "Content-Type: application/json"', 'data = "@-body"']
@@ -200,7 +224,7 @@ try:
     verifie(bool(debut), f'S60 : date de début du dernier passage écrite pendant le gel ({debut})')
 
     # --- S58 : confirmation, ticket, téléchargement -------------------------------------------------------------------------
-    ident = {'username': 'admin', 'password': P}
+    ident = {'username': COMPTE, 'password': P}
     for n in NOEUDS:
         c, r = direct(n, 'POST', '/api/v1/ui/password-confirmations', ident)
         verifie(refus_gel(c, r) and r.get('detail') == GELE, f'S58 : {n} : confirmation du mot de passe refusée ({c} {r})')
@@ -252,7 +276,7 @@ for n in NOEUDS:
     verifie((t.get('lastRun') or {}).get('outcome') == 'stopped' and (t.get('lastRun') or {}).get('startedAt') == debut
             and t.get('state') == 'scheduled',
             f'S60 : au dégel, ni « Interrupted » ni relance, lu par {n} ({t.get("state")}, {(t.get("lastRun") or {})})')
-ident = {'username': 'admin', 'password': P}
+ident = {'username': COMPTE, 'password': P}
 for n in NOEUDS:
     c, r = direct(n, 'POST', '/api/v1/ui/password-confirmations', ident)
     verifie(c == 201, f'S58 : après le dégel, {n} accepte la confirmation du mot de passe ({c})')
