@@ -34,3 +34,10 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
   tls:
     secretName: hangar-tls
+# Ports docker (R-I-28) : NodePort, chaque port de nœud égal au port ; HTTPS au relais avec le certificat d'essai.
+docker:
+  enabled: true
+  service:
+    type: NodePort
+  tls:
+    secretName: hangar-tls

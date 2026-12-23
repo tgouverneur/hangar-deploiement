@@ -126,7 +126,9 @@ docker:
   # First and last port, 100 ports at most.
   portRange: "18000-18019"
   service:
-    # LoadBalancer or NodePort
+    # LoadBalancer or NodePort. With NodePort, each node port is the port itself (18000, 18001…), so that the address
+    # <host>:<port> shown by Hangar is the one docker clients reach: the node port range of the cluster
+    # (--service-node-port-range of the Kubernetes API server, 30000-32767 by default) must hold docker.portRange.
     type: LoadBalancer
     annotations: {}
   tls:

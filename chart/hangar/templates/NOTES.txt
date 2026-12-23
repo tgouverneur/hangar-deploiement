@@ -27,6 +27,10 @@ Hangar {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in namespac
 
 4. Docker repositories
    Ports {{ .Values.docker.portRange }} are published by the Service {{ include "hangar.docker" . }} ({{ .Values.docker.service.type }}).
+{{- if eq .Values.docker.service.type "NodePort" }}
+   Each node port is the port itself (port N is reached at <node>:N): the node port range of the cluster
+   (--service-node-port-range of the Kubernetes API server) must hold {{ .Values.docker.portRange }}.
+{{- end }}
 {{- if not .Values.docker.tls.secretName }}
    Warning: no certificate is set for these ports (docker.tls.secretName): they answer in plain HTTP, and docker clients
    must list them in "insecure-registries". Set a Secret of type kubernetes.io/tls to serve them over HTTPS.

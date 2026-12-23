@@ -1,6 +1,7 @@
 {{- /*
 Docker repository ports. A docker client talks to /v2/ at the root of a host,
-so each docker repository has its own port, which an Ingress cannot route. The Service publishes the range;
+so each docker repository has its own port, which an Ingress cannot route. The Service publishes the range (with
+NodePort, each node port is the port itself, so that the address Hangar shows is the one clients reach);
 the relay (nginx, in the screens' pods) terminates TLS when a certificate is given and passes the port to the server.
 */ -}}
 {{- if .Values.docker.enabled }}
@@ -81,6 +82,9 @@ spec:
     - name: docker-{{ $p }}
       port: {{ $p }}
       targetPort: {{ $p }}
+      {{- if eq $.Values.docker.service.type "NodePort" }}
+      nodePort: {{ $p }}
+      {{- end }}
       protocol: TCP
     {{- end }}
 {{- end }}

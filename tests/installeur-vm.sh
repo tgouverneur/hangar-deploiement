@@ -5,7 +5,9 @@
 #   - install.sh : aide et code 2, refus sans root (RG-INSTALLATION-013), choix de version, minimumFrom et refus
 #     (RG-INSTALLATION-024, -025), image sans empreinte refusée (RG-INSTALLATION-031), demande de mise à jour falsifiée ;
 #   - fichier-versions.sh : ajout, refus d'une version déjà présente, fichier mal formé refusé ;
-#   - installeur.sh : marquage de la version et somme ; garde de publication (D-034).
+#   - délai des mises à jour (--update-timeout, RG-INSTALLATION-042), renvois au guide de mise à jour (RG-INSTALLATION-041),
+#     clé de chiffrement marquée « createdBy: installation » (RG-INSTALLATION-008) ;
+#   - installeur.sh : marquage de la version, de l'adresse du site et somme ; garde de publication (D-034).
 set -euo pipefail
 ICI="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "$ICI/.." && pwd)"
@@ -59,6 +61,74 @@ attendu "--timeout invalide refusé, code 2" 2 "^Failed: --timeout: use a number
 attendu "--registry avec https:// refusé, code 2" 2 "^Failed: --registry: use <host\[:port\]>/<path>" -- opts --registry https://reg.example.org/hangar
 attendu "--registry sans chemin refusé, code 2" 2 "^Failed: --registry: use" -- opts --registry reg.example.org:5000
 attendu "--registry hôte/chemin retenu" 0 "REG=reg\.example\.org:5000/hangar T=" -- opts --registry reg.example.org:5000/hangar/
+# Délai des mises à jour (RG-INSTALLATION-042 ; R-I-38) : 600 s par défaut, 60 à 86 400, sinon code 2 ; variable
+# HANGAR_UPDATE_TIMEOUT ; gardé dans install.conf ; une installation d'avant ce réglage prend 600 s.
+optsu() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; shift; LOG_DIR=/nonexistent LOG_FILE=/nonexistent/x; parse_args install "$@"; apply_options; echo "T=$HEALTH_TIMEOUT U=$UPDATE_TIMEOUT"' _ "$I" "$@"; }
+attendu "--update-timeout absent : 600 s (et --timeout reste 1800 s)" 0 "^T=1800 U=600$" -- env -u HANGAR_UPDATE_TIMEOUT bash -c "$(declare -f optsu); I='$I'; optsu"
+attendu "--update-timeout 120 retenu" 0 "U=120$" -- optsu --update-timeout 120
+attendu "--update-timeout 30 refusé, code 2" 2 "^Failed: --update-timeout: use a number of seconds between 60 and 86400\.$" -- optsu --update-timeout 30
+attendu "--update-timeout 90000 refusé, code 2" 2 "^Failed: --update-timeout: use a number of seconds between 60 and 86400\.$" -- optsu --update-timeout 90000
+attendu "--update-timeout non numérique refusé, code 2" 2 "^Failed: --update-timeout: use a number" -- optsu --update-timeout 10m
+attendu "HANGAR_UPDATE_TIMEOUT=900 retenu sans l'option" 0 "U=900$" -- env HANGAR_UPDATE_TIMEOUT=900 bash -c "$(declare -f optsu); I='$I'; optsu"
+attendu "l'option l'emporte sur HANGAR_UPDATE_TIMEOUT" 0 "U=240$" -- env HANGAR_UPDATE_TIMEOUT=900 bash -c "$(declare -f optsu); I='$I'; optsu --update-timeout 240"
+conf() { # <contenu d'install.conf> [options…] : relit la configuration, applique les options, la réécrit
+  local c="$1"; shift
+  mkdir -p "$T/conf"; printf '%s\n' "$c" > "$T/conf/install.conf"
+  HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; CONF_DIR="$2"; CONF_FILE="$2/install.conf"; shift 2; LOG_DIR=/nonexistent
+    parse_args update "$@"; load_conf; apply_options; save_conf; echo "U=$UPDATE_TIMEOUT"; grep "^UPDATE_TIMEOUT=" "$CONF_FILE"' _ "$I" "$T/conf" "$@"
+}
+attendu "install.conf d'avant ce réglage (sans UPDATE_TIMEOUT) : 600 s" 0 "^U=600$" -- env -u HANGAR_UPDATE_TIMEOUT bash -c "$(declare -f conf); T='$T'; I='$I'; conf 'HEALTH_TIMEOUT=300'"
+attendu "UPDATE_TIMEOUT=120 relu d'install.conf" 0 "^U=120$" -- conf $'HEALTH_TIMEOUT=300\nUPDATE_TIMEOUT=120'
+attendu "UPDATE_TIMEOUT gardé dans install.conf" 0 "^UPDATE_TIMEOUT=120$" -- conf $'UPDATE_TIMEOUT=120'
+# Le délai des mises à jour borne l'attente de la nouvelle version, le redémarrage après une sauvegarde impossible et le
+# retour arrière ; le délai de l'installation (--timeout) n'y est plus.
+for f in do_update restore_backup; do
+  corps="$(HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; declare -f "$2"' _ "$I" "$f")"
+  if grep -q 'HEALTH_TIMEOUT' <<<"$corps"; then faux "$f utilise encore le délai de l'installation (HEALTH_TIMEOUT)"
+  else bon "$f : aucun délai de l'installation"; fi
+done
+[[ "$(HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; declare -f do_update' _ "$I" | grep -c 'wait_healthy "$UPDATE_TIMEOUT"')" == 2 ]] \
+  && bon "do_update : nouvelle version et redémarrage après sauvegarde impossible bornés par UPDATE_TIMEOUT" \
+  || faux "do_update : deux attentes bornées par UPDATE_TIMEOUT attendues"
+# Retour arrière simulé : la configuration de la sauvegarde (relue) ne change pas le délai de l'opération en cours.
+restaure() {
+  mkdir -p "$T/restaure"; : > "$T/restaure/database.dump"
+  HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; LOG_FILE=/dev/null; OPT="$2"; DATA_DIR="$2/data"; mkdir -p "$DATA_DIR/hangar/tls.restore/tls"
+    check_backup() { :; }; tar() { :; }; docker() { :; }; compose() { :; }; render_proxy() { :; }; ln() { :; }; mv() { :; }
+    rm() { :; }; rmdir() { :; }; mkdir() { :; }; load_conf() { UPDATE_TIMEOUT=999; HEALTH_TIMEOUT=1800; }
+    wait_healthy() { echo "attente $1 s"; }; UPDATE_TIMEOUT=120
+    restore_backup "$2" 1.0.0' _ "$I" "$T/restaure"
+}
+attendu "retour arrière : redémarrage de l'ancienne version borné par --update-timeout (120 s)" 0 "^attente 120 s$" -- restaure
+
+# Renvois au guide de mise à jour (RG-INSTALLATION-041 ; R-I-36, R-I-37) : adresse du site marquée, sinon nom de la page.
+guide() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; upgrade_guide "$2"' _ "$@"; }
+attendu "installeur non marqué : nom de la page « Upgrade Hangar » et section" 0 \
+  '^the page "Upgrade Hangar" of the Hangar documentation \(install/upgrade#postgresql\)$' -- guide "$I" postgresql
+corps="$(HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; declare -f do_update do_rollback do_recover' _ "$I")"
+grep -q 'upgrade guide' <<<"$corps" && faux "un message nomme encore « the upgrade guide » sans dire où" || bon "aucun « upgrade guide » sans adresse"
+grep -qF 'see $(upgrade_guide postgresql).' <<<"$corps" && bon "PostgreSQL d'une autre version majeure : renvoi #postgresql" || faux "renvoi #postgresql absent"
+[[ "$(grep -c 'upgrade_guide rollback-failed' <<<"$corps")" == 2 ]] && bon "retour arrière impossible (automatique et à la demande) : renvoi #rollback-failed" || faux "renvoi #rollback-failed absent"
+grep -qF 'upgrade_guide rollback)' <<<"$corps" && bon "mise à jour interrompue par l'arrêt de la machine : renvoi #rollback" || faux "renvoi #rollback absent"
+# Mise à jour interrompue (do_recover simulé) : le détail de status.json renvoie à la section #rollback.
+recup() { # <installeur>
+  mkdir -p "$T/recup/data/hangar/update" "$T/recup/proxy/state" "$T/recup/sauv"
+  printf '{"state": "updating", "fromVersion": "1.0.0", "toVersion": "1.1.0"}' > "$T/recup/data/hangar/update/status.json"
+  HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; R="$2"; need_root() { :; }; load_conf() { DATA_DIR="$R/data"; }; apply_options() { :; }
+    LOCK_FILE="$R/verrou" PROXY_DIR="$R/proxy" BACKUP_ROOT="$R/sauv"; installed_version() { echo 1.1.0; }
+    do_recover' _ "$1" "$T/recup" || true
+  python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["detail"])' "$T/recup/data/hangar/update/status.json"
+}
+attendu "mise à jour interrompue, installeur non marqué : « … see the page \"Upgrade Hangar\" … (install/upgrade#rollback). »" 0 \
+  'see the page "Upgrade Hangar" of the Hangar documentation \(install/upgrade#rollback\)\.$' -- recup "$I"
+# Clé de chiffrement créée par l'installation : marquée « createdBy: installation » (RG-INSTALLATION-008 ; R-I-35).
+corps="$(HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; declare -f do_install' _ "$I")"
+if cle="$(sed -n "s/.*printf '\({\"createdBy\".*}\)\\\\n'.*/\1/p" <<<"$corps")" && [[ -n "$cle" ]] \
+   && python3 -I -c 'import json,sys; d=json.loads(sys.argv[1].replace("%s","QUJD")); assert d["createdBy"]=="installation" and d["active"]=="k1" and d["keys"][0]["id"]=="k1"' "$cle"; then
+  bon "keys.json créé par install : « \"createdBy\": \"installation\" », clé k1"
+else faux "keys.json créé par install sans le marqueur createdBy"; fi
+grep -q 'if \[\[ ! -f $KEYS_FILE \]\]' <<<"$corps" && bon "keys.json posé avant l'installation : gardé tel quel (ni remplacé ni marqué)" || faux "keys.json existant : garde absente"
+
 # Échec d'une image : la référence fautive et la réponse de Docker à l'écran ; ce qui reste dit exactement (essai X-013).
 mkdir -p "$T/bin"; printf '#!/bin/sh\necho "Error response from daemon: Get \\"https://reg.example.org/v2/\\": dial tcp: lookup reg.example.org: no such host" >&2\nexit 1\n' > "$T/bin/docker"; chmod +x "$T/bin/docker"
 tirer() { PATH="$T/bin:$PATH" HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; LOG_FILE=/dev/null; REL_IMG_BACKEND=reg.example.org/hangar/hangar-backend@sha256:abc REL_IMG_FRONTEND=x REL_IMG_POSTGRES=x REL_IMG_PROXY=x; DOCKER_INSTALLED="$2"; pull_images || { echo "$(pull_failure 1.1.0) $(nothing_installed)"; exit 1; }' _ "$I" "$@"; }
@@ -122,6 +192,17 @@ P="$D/publication"
 attendu "installeur marqué de sa version" 0 "installeur 2\.0\.0" -- "$P/installeur.sh" 2.0.0 --sortie "$T/pub/2.0.0" --versions-url https://site.example.org/releases/versions.json
 grep -q '^HANGAR_INSTALLER_VERSION="2.0.0"$' "$T/pub/2.0.0/install.sh" && grep -q '^DEFAULT_VERSIONS_URL="https://site.example.org/releases/versions.json"$' "$T/pub/2.0.0/install.sh" \
   && bon "version et adresse du fichier des versions posées" || faux "marquage absent"
+grep -q '^DEFAULT_SITE_URL=""$' "$T/pub/2.0.0/install.sh" && bon "sans --site-url : adresse du site laissée vide" || faux "adresse du site posée sans --site-url"
+attendu "installeur marqué de l'adresse du site (--site-url)" 0 "installeur 2\.0\.1" -- "$P/installeur.sh" 2.0.1 --sortie "$T/pub/2.0.1" \
+  --versions-url https://site.example.org/releases/versions.json --site-url https://site.example.org/
+grep -q '^DEFAULT_SITE_URL="https://site.example.org"$' "$T/pub/2.0.1/install.sh" && bon "adresse du site posée (sans / final)" || faux "adresse du site absente"
+attendu "installeur marqué : renvoi à <site>/docs/install/upgrade#postgresql" 0 '^https://site\.example\.org/docs/install/upgrade#postgresql$' -- guide "$T/pub/2.0.1/install.sh" postgresql
+attendu "installeur marqué : renvoi à <site>/docs/install/upgrade#rollback-failed" 0 '^https://site\.example\.org/docs/install/upgrade#rollback-failed$' -- guide "$T/pub/2.0.1/install.sh" rollback-failed
+attendu "mise à jour interrompue, installeur marqué : « … see https://site.example.org/docs/install/upgrade#rollback. »" 0 \
+  "see https://site\.example\.org/docs/install/upgrade#rollback\.$" -- recup "$T/pub/2.0.1/install.sh"
+attendu "--site-url invalide refusée" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/a b'
+attendu "--site-url avec une ancre refusée" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/#x'
+attendu "--site-url avec « & » refusée (remplacement de sed)" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/?a&b'
 ( cd "$T/pub/2.0.0" && sha256sum -c --quiet install.sh.sha256 ) && bon "somme SHA-256 de l'installeur juste" || faux "somme fausse"
 printf '{"backend": {"reference": "reg.example.org/hangar/hangar-backend:2.0.0", "digest": "%s"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:2.0.0", "digest": "%s"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "%s"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "%s"}}' \
   "$(dg 11)" "$(dg 12)" "$(dg 13)" "$(dg 14)" > "$T/pub/2.0.0/images.json"

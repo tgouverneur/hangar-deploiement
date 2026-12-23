@@ -67,6 +67,30 @@ attendu "mandataire sortant pour Java" "-Dhttp.proxyHost=proxy.example.org -Dhtt
 attendu "mise à l'échelle (HorizontalPodAutoscaler)" "kind: HorizontalPodAutoscaler"
 attendu "TLS de l'Ingress" "secretName: hangar-tls"
 attendu "adresse publique en HTTPS avec le certificat de l'Ingress" "value: \"https://hangar.example.org/\""
+absent "ports docker LoadBalancer : aucun port de nœud imposé" "nodePort:"
+
+# Ports docker en NodePort : chaque port de nœud vaut le port (RG-INSTALLATION-007), et les notes le disent.
+helm_ template essai "$CHART" "${B[@]}" --set docker.enabled=true --set docker.service.type=NodePort > "$rendu" \
+  || { erreur "rendu NodePort"; exit 1; }
+attendu "NodePort : type du Service" "type: NodePort"
+attendu "NodePort : port de nœud 18000 = port" "nodePort: 18000\$"
+attendu "NodePort : port de nœud 18019 = port" "nodePort: 18019\$"
+# Notes (helm template ne les rend pas ; rendues sur kind par essai-chart-kind.sh) : avec NodePort, la plage des ports de nœud.
+if awk '/eq .Values.docker.service.type "NodePort"/{f=1} f&&/service-node-port-range/{t=1} f&&/end/{f=0} END{exit !t}' \
+     "$CHART/templates/NOTES.txt"; then ok "NodePort : les notes disent que la plage des ports de nœud doit contenir les ports"
+else erreur "NodePort : notes sans la plage des ports de nœud"; r=1; fi
+if [ "$(grep -cE 'nodePort: 180[01][0-9]$' "$rendu")" = 20 ]; then ok "NodePort : 20 ports de nœud, un par port"
+else erreur "NodePort : $(grep -cE 'nodePort: ' "$rendu") ports de nœud au lieu de 20"; r=1; fi
+paire="$(awk '/^ *port: [0-9]+$/{p=$2} /^ *nodePort: [0-9]+$/{if ($2!=p) print p" -> "$2}' "$rendu")"
+[ -z "$paire" ] && ok "NodePort : nodePort égal au port partout" || { erreur "NodePort : nodePort différent du port : $paire"; r=1; }
+
+# Secret des clés créé par le chart : marqué « créé par l'installation » (RG-INSTALLATION-008) ; aucun avec un Secret fourni.
+helm_ template essai "$CHART" "${B[@]}" > "$rendu" || { erreur "rendu des clés"; exit 1; }
+cles="$(awk '/^ *keys.json: /{print $2}' "$rendu" | base64 -d 2>/dev/null)"
+if python3 -c 'import json,sys,base64; d=json.loads(sys.argv[1]); assert d["createdBy"]=="installation" and d["active"]=="k1"; assert len(base64.b64decode(d["keys"][0]["key"]))==32' "$cles" 2>/dev/null
+then ok "Secret des clés : createdBy installation, clé k1 de 256 bits"; else erreur "Secret des clés : marqueur createdBy ou clé absents"; r=1; fi
+helm_ template essai "$CHART" "${B[@]}" --set secrets.keys.existingSecret=mes-cles > "$rendu" || { erreur "rendu avec Secret fourni"; exit 1; }
+absent "Secret fourni : le chart ne crée ni ne marque aucun fichier de clés" "keys.json: "
 helm_ template essai "$CHART" "${B[@]}" --set ingress.enabled=false > "$rendu" || { erreur "rendu sans Ingress"; exit 1; }
 absent "sans Ingress : aucune adresse publique inventée" "HANGAR_PUBLIC_URL"
 
