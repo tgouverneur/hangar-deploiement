@@ -4,9 +4,13 @@ import { Page, expect, test } from '@playwright/test';
 // RG-SECURITE-145 à 150). Joué par exigences/X-014/setup-securite.py (passe « ecran ») contre l'installation d'essai
 // qu'il monte : BASE_URL, jeton HANGAR_X014_JETON, mot de passe de l'administrateur à créer HANGAR_X014_MDP, ancien mot de
 // passe « admin » HANGAR_X014_ANCIEN (jamais affichés). Les autres étapes gardent leurs valeurs proposées.
+// HANGAR_X014_CLE : « hangar » (pas de fichier de clés : clé créée par Hangar) ou « installation » (fichier de clés marqué
+// "createdBy": "installation", Q-INSTALLATION-002, cas C114 ; HANGAR_X014_VALEUR_CLE est alors sa valeur, jamais affichée).
 const jeton = process.env['HANGAR_X014_JETON'] ?? '';
 const mdp = process.env['HANGAR_X014_MDP'] ?? '';
 const ancien = process.env['HANGAR_X014_ANCIEN'] ?? '';
+const source = process.env['HANGAR_X014_CLE'] ?? 'hangar';
+const valeurCle = process.env['HANGAR_X014_VALEUR_CLE'] ?? '';
 
 const titre = (page: Page) => page.getByRole('heading', { level: 1 });
 const suivant = (page: Page) => page.getByRole('button', { name: 'Next' });
@@ -36,10 +40,16 @@ test('installation neuve : jeton, étapes de SECURITE avec leurs refus, fin, con
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(titre(page)).not.toHaveText('Set up Hangar', { timeout: 20_000 });
 
-  // F-SECURITE-112, RG-SECURITE-145 : clé créée par Hangar, montrée une fois, case obligatoire.
+  // F-SECURITE-112, RG-SECURITE-145 : clé créée par Hangar ou par l'installation (C114), montrée une fois, case obligatoire.
   await jusqua(page, 'Encryption key');
   await expect(page.getByText('Hangar encrypts stored passwords and secrets with this key.')).toBeVisible();
   await expect(page.getByText('Shown once')).toBeVisible();
+  if (source === 'installation') {
+    expect(valeurCle.length).toBeGreaterThan(40);
+    await expect(page.getByText('k1', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(valeurCle).first()).toBeVisible();
+    await expect(page.getByText(/provided by your deployment/)).toHaveCount(0);
+  }
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible();
   await suivant(page).click();
@@ -98,7 +108,11 @@ test('installation neuve : jeton, étapes de SECURITE avec leurs refus, fin, con
 
   // Récapitulatif : les choix de SECURITE.
   await jusqua(page, 'Review');
-  await expect(page.getByText(/Created by Hangar \(k-[0-9a-f]{12}\), stored by you/)).toBeVisible();
+  if (source === 'installation') {
+    await expect(page.getByText(/\(k1\), stored by you/)).toBeVisible();
+  } else {
+    await expect(page.getByText(/Created by Hangar \(k-[0-9a-f]{12}\), stored by you/)).toBeVisible();
+  }
   await expect(page.getByText('At least 10 characters.')).toBeVisible();
   await expect(page.getByText('Sign out after 20 minutes without activity.')).toBeVisible();
   await expect(page.getByText('x014.ecran').first()).toBeVisible();
@@ -120,4 +134,31 @@ test('installation neuve : jeton, étapes de SECURITE avec leurs refus, fin, con
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).not.toHaveURL(/\/signin$/, { timeout: 20_000 });
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+
+  // Q-SECURITE-013, RG-SECURITE-153, F-SECURITE-117 (C115) : la ligne d'audit « installation terminée », lue à l'écran
+  // (Operations > Logs, audit/audit.log de l'instance) : au nom de l'assistant, compte créé, choix de sécurité, sans secret.
+  const instances = (await (await page.request.get('/api/v1/logs/instances')).json()).items as { id: string }[];
+  expect(instances).toHaveLength(1);
+  await page.goto(`/operations/logs/${encodeURIComponent(instances[0].id)}?file=audit/audit.log`);
+  const contenu = page.locator('pre.adm-pre');
+  await expect(contenu).toContainText('"domain":"setup"', { timeout: 30_000 });
+  const tout = (await contenu.textContent()) ?? '';
+  const lignes = tout.split('\n').filter((l) => l.includes('"domain":"setup"'));
+  expect(lignes).toHaveLength(1);
+  const ligne = JSON.parse(lignes[0]) as { type: string; context: string; initiator: string; attributes: Record<string, string> };
+  expect(ligne.type).toBe('finished');
+  expect(ligne.context).toBe('system');
+  expect(ligne.initiator).toMatch(/^setup-wizard\/[0-9a-fA-F.:]+$/);
+  expect(ligne.attributes.administrator).toBe('x014.ecran');
+  expect(ligne.attributes.administratorName).toBe('Essai Ecran');
+  expect(ligne.attributes.administratorRoles).toBe('hangar-admin');
+  expect(ligne.attributes.realms).toBe('local');
+  expect(ligne.attributes.anonymousAccess).toBe('false');
+  expect(ligne.attributes.passwordMinimumLength).toBe('10');
+  expect(ligne.attributes.sessionTimeoutMinutes).toBe('20');
+  expect(ligne.attributes.encryptionKeySource).toBe(source);
+  if (source === 'installation') expect(ligne.attributes.encryptionKeyId).toBe('k1');
+  for (const secret of [mdp, jeton, ancien, valeurCle].filter((s) => s.length > 0)) {
+    expect(tout.includes(secret)).toBe(false);
+  }
 });
