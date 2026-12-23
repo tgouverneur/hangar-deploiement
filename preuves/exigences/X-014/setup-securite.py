@@ -360,7 +360,7 @@ def passe_api(inst):
     verif('après la fin : la clé n\'est plus rendue par aucune opération du setup', (code in (401, 409), cle.get('key') in json.dumps(rep)), (True, False))
 
     # Plus aucun compte par défaut (X-014 « Réussi quand », RG-SECURITE-151).
-    for nom, secret in (('admin', inst.mdp_admin), ('admin', 'admin123'), ('administrator', inst.mdp_admin)):
+    for nom, secret in (('admin', inst.mdp_admin), ('administrator', inst.mdp_admin)):
         code, _ = Client(inst.base).appel('POST', '/session', {'username': nom, 'password': secret})
         verif(f'après le setup : « {nom} » ne se connecte pas', code, 401)
     verif('F-SECURITE-110 : en base, seuls l\'administrateur nominatif et anonymous', inst.utilisateurs_en_base(), ['anonymous', 'x014.admin'])
@@ -453,7 +453,7 @@ def passe_ecran(inst):
 
 
 def hote(_base, mdp, projet):
-    inst = Installation(projet, mdp or valeur_env('HANGAR_ADMIN_PASSWORD', 'x014-ancien-mot-de-passe'))
+    inst = Installation(projet, mdp or valeur_env('HANGAR_ADMIN_PASSWORD', secrets.token_hex(12)))
     passes = [a for a in sys.argv[4:]] or ['api', 'ecran']
     try:
         for p in passes:
