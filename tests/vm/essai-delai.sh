@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Essai du délai de santé de l'installeur VM (essai X-013 : une petite machine lente a mis 1 119 s à démarrer le serveur) :
-# un délai plus court que le démarrage réel (--timeout 60) fait finir l'installation par le code 5, « installé, démarre
+# une machine bridée (un quart de processeur) et un délai plus court que le démarrage réel (--timeout 60) fait finir l'installation par le code 5, « installé, démarre
 # encore », avec les commandes status et token ; Hangar continue de démarrer seul, status passe à « Health: OK », et
 # install.sh token rend le jeton. Machine Debian 13 vierge (tests/vm/conteneur.sh), supprimée en sortant. Pile d'essai :
 #
@@ -37,6 +37,9 @@ docker cp "$SORTIE/tls/ca.pem" "$NOM:/etc/docker/certs.d/10.0.2.2:5000/ca.crt" >
 dans update-ca-certificates >/dev/null 2>&1
 dans curl -fsS -o /root/install.sh "$SITE/releases/$N/install.sh" || echec "installeur de $N introuvable sur le site de l'essai"
 
+# Petite machine lente : le conteneur est bridé à un quart de processeur pendant l'installation (le serveur démarre alors
+# en bien plus de 60 s), puis rendu à tout le poste.
+docker update --cpus 0.25 "$NOM" >/dev/null || echec "bridage du processeur de la machine d'essai"
 code=0
 dans bash /root/install.sh install --hostname "$HOTE" --version "$N" --versions-url "$SITE/releases/versions.json" \
   --timeout 60 --yes > "$travail/install.txt" 2>&1 || code=$?
@@ -45,6 +48,7 @@ controle "message : « Hangar $N is installed but was not healthy after 60 s; it
   grep -qF "Hangar $N is installed but was not healthy after 60 s; it keeps starting in the background." "$travail/install.txt"
 controle "message : commandes status et token, journaux" \
   bash -c "grep -qF 'sudo /opt/hangar/bin/install.sh status' '$travail/install.txt' && grep -qF 'sudo /opt/hangar/bin/install.sh token' '$travail/install.txt' && grep -qF 'Installer log: /var/log/hangar/installer.log' '$travail/install.txt'"
+docker update --cpus "$(nproc)" "$NOM" >/dev/null || true
 controle "pas de « Failed » ni de « Nothing was installed »" bash -c "! grep -qE 'Failed|Nothing was installed' '$travail/install.txt'"
 controle "start_period du serveur au délai (60 s)" dans grep -q 'start_period: 60s' "/opt/hangar/versions/$N/compose.yml"
 sain() { dans bash /opt/hangar/bin/install.sh status >/dev/null 2>&1; }
