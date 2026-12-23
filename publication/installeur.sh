@@ -24,7 +24,7 @@ while (($#)); do
 done
 [[ -n "$SORTIE" ]] || echec "--sortie est obligatoire"
 [[ -z "$URL" || "$URL" =~ ^https?://[^[:space:]\"\'\$\`\\]+$ ]] || echec "--versions-url : adresse invalide"
-[[ -z "$SITE" || "$SITE" =~ ^https?://[^[:space:]\"\'\$\`\\|#?]+$ ]] || echec "--site-url : adresse invalide"
+[[ -z "$SITE" || "$SITE" =~ ^https?://[^[:space:]\"\'\$\`\\|#?\&]+$ ]] || echec "--site-url : adresse invalide"
 mkdir -p "$SORTIE"
 src="$DEPLOIEMENT/vm/install.sh"
 grep -q '^HANGAR_INSTALLER_VERSION="dev"$' "$src" && grep -q '^DEFAULT_VERSIONS_URL=""$' "$src" \

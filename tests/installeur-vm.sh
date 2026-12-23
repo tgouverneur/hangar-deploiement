@@ -202,6 +202,7 @@ attendu "mise à jour interrompue, installeur marqué : « … see https://site.
   "see https://site\.example\.org/docs/install/upgrade#rollback\.$" -- recup "$T/pub/2.0.1/install.sh"
 attendu "--site-url invalide refusée" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/a b'
 attendu "--site-url avec une ancre refusée" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/#x'
+attendu "--site-url avec « & » refusée (remplacement de sed)" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/?a&b'
 ( cd "$T/pub/2.0.0" && sha256sum -c --quiet install.sh.sha256 ) && bon "somme SHA-256 de l'installeur juste" || faux "somme fausse"
 printf '{"backend": {"reference": "reg.example.org/hangar/hangar-backend:2.0.0", "digest": "%s"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:2.0.0", "digest": "%s"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "%s"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "%s"}}' \
   "$(dg 11)" "$(dg 12)" "$(dg 13)" "$(dg 14)" > "$T/pub/2.0.0/images.json"
