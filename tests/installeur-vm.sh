@@ -21,7 +21,8 @@ attendu() { # <libellé> <code attendu> <motif attendu dans la sortie> -- comman
   if [[ "$c" == "$code" ]] && grep -qE -- "$motif" <<<"$out"; then bon "$lib"; else faux "$lib (code $c, sortie : ${out:0:300})"; fi
 }
 
-docker run --rm -v "$D:/d:ro" -w /d "$IMG_SHELLCHECK" -x -S warning vm/install.sh publication/*.sh tests/vm/*.sh \
+# Les motifs se développent dans $D : lancé d'un autre dossier (controler.sh), ils restaient tels quels.
+(cd "$D" && docker run --rm -v "$D:/d:ro" -w /d "$IMG_SHELLCHECK" -x -S warning vm/install.sh publication/*.sh tests/vm/*.sh) \
   && bon "shellcheck vm/, publication/, tests/vm/" || faux "shellcheck vm/, publication/, tests/vm/"
 
 I="$D/vm/install.sh"

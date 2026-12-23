@@ -7,10 +7,10 @@ POST {{base}}/api/v1/session
 HTTP 200
 [Asserts]
 jsonpath "$.authenticated" == true
-GET {{base}}/api/v1/security-diagnostic/users/admin
+GET {{base}}/api/v1/security-diagnostic/users/{{utilisateur}}
 HTTP 200
 [Asserts]
-jsonpath "$.userId" == "admin"
+jsonpath "$.userId" == "{{utilisateur}}"
 jsonpath "$.roles[*].id" includes "hangar-admin"
 body not contains "password"
 

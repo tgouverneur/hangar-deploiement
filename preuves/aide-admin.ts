@@ -97,3 +97,28 @@ export async function capacite(ctx: Ctx, type: string) {
   const items = (await (await ctx.get('/api/v1/capabilities')).json()).items;
   return items.find((c: { typeId: string }) => c.typeId === type);
 }
+
+/**
+ * La capacité « Public address » est unique ; depuis X-014, la fin du setup la crée (RG-ADMIN-111). Une preuve qui en crée
+ * une la retire d'abord, joue, puis la remet telle quelle (adresse, notes, activée ou non), quoi qu'il arrive.
+ */
+export async function sansAdressePublique(ctx: Ctx, jouer: () => Promise<void>) {
+  const items = (await (await ctx.get('/api/v1/capabilities')).json()).items as
+    { id: string; typeId: string; enabled: boolean; notes: string | null; properties: Record<string, string> }[];
+  const avant = items.find((c) => c.typeId === 'baseurl');
+  if (avant) expect((await ctx.delete(`/api/v1/capabilities/${avant.id}`, { headers: ctx.xsrf })).status()).toBe(204);
+  try {
+    await jouer();
+  } finally {
+    // Une capacité laissée par une preuve en échec est retirée avant de remettre celle d'avant.
+    for (const c of (await (await ctx.get('/api/v1/capabilities')).json()).items as { id: string; typeId: string }[]) {
+      if (c.typeId === 'baseurl') await ctx.delete(`/api/v1/capabilities/${c.id}`, { headers: ctx.xsrf });
+    }
+    if (avant) {
+      const r = await ctx.post('/api/v1/capabilities', {
+        headers: ctx.xsrf, data: { typeId: 'baseurl', enabled: avant.enabled, notes: avant.notes, properties: avant.properties },
+      });
+      expect(r.status(), await r.text()).toBe(201);
+    }
+  }
+}

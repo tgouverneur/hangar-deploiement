@@ -2,7 +2,7 @@
 // F-ADMIN-057 : contrôle de santé « Read-only mode » (RG-ADMIN-052) : sain hors gel ; grappe gelée, en attention sur les deux
 // instances avec le motif ; sain de nouveau après la levée. Une instance lit les contrôles de l'autre dans leur dernière
 // publication (toutes les 15 s, RG-ADMIN-045) : chaque état est relu après 20 s, deux fois. Le gel est toujours levé à la fin.
-import { api, expect, test } from '../aide-ecrans';
+import { api, expect, test, UTILISATEUR } from '../aide-ecrans';
 import { controle } from '../aide-admin';
 
 const attendre = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -19,7 +19,7 @@ test('Santé : détecteur de lecture seule', async () => {
       expect(gele).toHaveLength(2);
       for (const c of gele) {
         expect(c.healthy, JSON.stringify(gele)).toBe(false);
-        expect(c.message, JSON.stringify(gele)).toMatch(/^Read-only since \S+, set by admin, reason: preuve 057$/);
+        expect(c.message, JSON.stringify(gele)).toMatch(new RegExp(`^Read-only since \\S+, set by ${UTILISATEUR.replace(/\./g, '\\.')}, reason: preuve 057$`));
       }
     }
   } finally {

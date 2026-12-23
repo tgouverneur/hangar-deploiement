@@ -1,7 +1,7 @@
 // preuve: seule (état commun de la pile : gel de la grappe en lecture seule)
 // F-ADMIN-035 : audit du gel en lecture seule (RG-ADMIN-029) : la demande de gel et sa levée sont inscrites (domaine
 // « freeze ») dans le journal d'audit. Le gel est toujours levé à la fin.
-import { api, expect, test, unique } from '../aide-ecrans';
+import { api, expect, test, unique, UTILISATEUR } from '../aide-ecrans';
 import { audit } from '../aide-admin';
 
 test('Audit : gel et levée', async () => {
@@ -15,6 +15,6 @@ test('Audit : gel et levée', async () => {
   expect(gel.map((l) => `${l.domain}/${l.type}`)).toEqual(['freeze/freeze']);
   const leve = (await audit(ctx, '"domain":"freeze"')).filter((l) => l.type === 'release' && l.timestamp >= debut);
   expect(leve.length).toBeGreaterThan(0);
-  expect(leve[0].initiator).toMatch(/^admin\//);
+  expect(leve[0].initiator).toMatch(new RegExp(`^${UTILISATEUR.replace(/\./g, '\\.')}/`));
   await ctx.dispose();
 });
