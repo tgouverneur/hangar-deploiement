@@ -14,7 +14,28 @@ L'annuaire est relancé quoi qu'il arrive.
 """
 import base64, json, os, pathlib, subprocess, sys, time, urllib.error, urllib.request
 
+
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument.
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = pathlib.Path(__file__).resolve().parents[3]
+        for f in (racine / '.env', racine / '.env.example'):
+            if f.is_file():
+                for ligne in f.read_text(encoding='utf-8').splitlines():
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
 BASE, P, PROJET = sys.argv[1], sys.argv[2], sys.argv[3]
+COMPTE, P = compte_admin(P)
 GARDE = 120  # hangar.securite.ldap.cache-ttl par défaut (2 min)
 ok = ko = 0
 
@@ -87,7 +108,7 @@ def annuaire(action):
 
 
 admin = Session()
-code, s = admin.connecter('admin', P)
+code, s = admin.connecter(COMPTE, P)
 verifie(code == 200 and s.get('administrator') is True, f'administrateur connecté ({code})')
 code, r = admin.req('GET', '/api/v1/security/realms')
 verifie(code == 200 and 'ldap' in r.get('active', []), f'royaume ldap en usage ({r.get("active")})')
@@ -122,7 +143,7 @@ try:
     code, _ = Session().req('GET', '/api/v1/security/user-sources', auth=('ldapuser', LDAPMDP))
     verifie(code == 401, f'garde passée : Basic de ldapuser refusé ({code})')
     local = Session()
-    code, s = local.connecter('admin', P)
+    code, s = local.connecter(COMPTE, P)
     verifie(code == 200 and s.get('administrator') is True, f'annuaire arrêté : administrateur local connecté ({code})')
     code, _ = local.req('GET', '/api/v1/security/realms')
     verifie(code == 200, f'annuaire arrêté : administrateur local lit les royaumes ({code})')

@@ -1,7 +1,9 @@
 // preuve: seule (état commun de la pile : connexion de l'administrateur : mot de passe, royaumes, accès invité, jetons utilisateur)
-// F-ADMIN-153 : contrôle de santé « Initial administrator password » (RG-ADMIN-054) : en attention tant que « admin » garde
-// le mot de passe initial (celui de la pile d'essai), sain une fois changé, de nouveau en attention quand il revient. Le mot de
-// passe initial est toujours remis à la fin.
+// F-ADMIN-153 : contrôle de santé « Initial administrator password » (RG-ADMIN-054, RG-ADMIN-117). Pile dont la base est
+// d'avant X-014 (« admin » existe, HANGAR_ADMIN_PASSWORD encore posé) : en attention tant que « admin » garde ce mot de
+// passe, sain une fois changé, de nouveau en attention quand il revient ; il est toujours remis à la fin. Pile mise en
+// service par l'assistant de setup (administrateur nominatif) : toujours sain, « No initial administrator password: … ».
+// L'installation neuve est aussi vue par exigences/X-014-ADMIN/setup-admin.py (scenario, W22).
 import { api, expect, test, MOT_DE_PASSE, UTILISATEUR } from '../aide-ecrans';
 import { controle } from '../aide-admin';
 
@@ -15,8 +17,15 @@ async function changer(ctx: Awaited<ReturnType<typeof api>>, actuel: string, nou
 
 test('Santé : mot de passe initial de l’administrateur', async () => {
   test.setTimeout(120_000);
-  expect(UTILISATEUR).toBe('admin');
   const ctx = await api();
+  if (UTILISATEUR !== 'admin') {
+    for (const c of await controle(ctx, 'Initial administrator password')) {
+      expect(c.healthy, JSON.stringify(c)).toBe(true);
+      expect(c.message).toBe('No initial administrator password: the administrator account was created by the setup wizard.');
+    }
+    await ctx.dispose();
+    return;
+  }
   const etat = async (sain: boolean) => {
     for (let i = 0; i < 2; i++) {
       const r = await controle(ctx, 'Initial administrator password');

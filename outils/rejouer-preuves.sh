@@ -228,21 +228,22 @@ if ((${#ecrans[@]} + ${#ecrans_seuls[@]})); then
 fi
 
 # 4. Scénarios (D-028 : une instance tuée ; Q-TRAITEMENTS-007 : entrée déposée en base) : en dernier, un à la fois ; les deux
-#    instances doivent répondre ensuite. Un scénario nommé par plusieurs fonctions (essais d'INSTALLATION : une machine
-#    ou un cluster pour une dizaine de fonctions) est joué une seule fois ; son résultat vaut pour chacune.
-declare -A resultat_scenario=()
+#    instances doivent répondre ensuite.
+#    Un scénario nommé par plusieurs fonctions (une installation neuve d'essai, X-014) est joué une seule fois dans la
+#    passe ; son résultat, rejoué dans cette passe, vaut pour chacune.
+declare -A joues=()
 for sc in "${scenarios[@]}"; do
   IFS='|' read -r f marque nom <<<"$sc"
-  if [[ -n "${resultat_scenario[$nom]:-}" ]]; then
-    if [[ "${resultat_scenario[$nom]}" == ok ]]; then ok "$f/$marque ($nom, déjà joué)"
-    else defauts+=("$f/$marque ($nom) : rejoué, en échec"); fi
+  if [[ -n "${joues[$nom]:-}" ]]; then
+    if [[ "${joues[$nom]}" == 0 ]]; then ok "$f/$marque ($nom, joué plus haut dans cette passe)"
+    else defauts+=("$f/$marque ($nom, joué plus haut dans cette passe) : en échec"); fi
     continue
   fi
   info "$f : scénario $nom ($marque)"
   if python3 -I "$PREUVES/exigences/$nom" "$BASE" "$(valeur_env HANGAR_ADMIN_PASSWORD)" "$(projet)" >&2; then
-    ok "$f/$marque ($nom)"; resultat_scenario[$nom]=ok
+    joues[$nom]=0; ok "$f/$marque ($nom)"
   else
-    defauts+=("$f/$marque ($nom) : rejoué, en échec"); resultat_scenario[$nom]=ko
+    joues[$nom]=1; defauts+=("$f/$marque ($nom) : rejoué, en échec")
   fi
   for b in backend-1 backend-2; do
     attendre 120 docker exec "$(projet)-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" \

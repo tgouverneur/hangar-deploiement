@@ -29,7 +29,7 @@ jsonpath "$.errors[0].code" == "securite.user.roles.unknown"
 POST {{base}}/api/v1/security/local-users
 X-XSRF-TOKEN: {{xsrf}}
 {
-  "userId": "admin",
+  "userId": "{{utilisateur}}",
   "firstName": "Essai",
   "lastName": "Preuve",
   "email": "essai@example.org",

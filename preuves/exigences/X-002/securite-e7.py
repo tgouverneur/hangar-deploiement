@@ -32,12 +32,33 @@ def valeur_env(cle):
     sys.exit(f'{cle} introuvable')
 
 
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument.
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = pathlib.Path(__file__).resolve().parents[3]
+        for f in (racine / '.env', racine / '.env.example'):
+            if f.is_file():
+                for ligne in f.read_text(encoding='utf-8').splitlines():
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
+
 if len(sys.argv) == 4:
     # Depuis l'hôte : relancé sur le réseau interne de la pile.
     _, _base, mdp, projet = sys.argv
-    env = dict(os.environ, HANGAR_E7_ADMIN=mdp, HANGAR_E7_LDAP=valeur_env('HANGAR_LDAP_LECTURE_MOT_DE_PASSE'))
+    nom, secret = compte_admin(mdp)
+    env = dict(os.environ, HANGAR_E7_ADMIN=secret, HANGAR_E7_COMPTE=nom, HANGAR_E7_LDAP=valeur_env('HANGAR_LDAP_LECTURE_MOT_DE_PASSE'))
     ici = pathlib.Path(__file__).resolve().parent
-    r = subprocess.run(['docker', 'run', '--rm', '--network', f'{projet}_interne', '-e', 'HANGAR_E7_ADMIN', '-e', 'HANGAR_E7_LDAP',
+    r = subprocess.run(['docker', 'run', '--rm', '--network', f'{projet}_interne', '-e', 'HANGAR_E7_ADMIN', '-e', 'HANGAR_E7_COMPTE', '-e', 'HANGAR_E7_LDAP',
                         '-v', f'{ici}:/x:ro', IMAGE, 'python', '-u', '-I', '/x/securite-e7.py', '--interne'], env=env)
     sys.exit(r.returncode)
 
@@ -45,7 +66,7 @@ if sys.argv[1:] != ['--interne']:
     sys.exit('usage : securite-e7.py <base> <mot de passe admin> <projet>')
 
 API = {1: 'http://backend-1:8080/api/v1', 2: 'http://backend-2:8080/api/v1'}
-ADMIN = 'Basic ' + base64.b64encode(f"admin:{os.environ['HANGAR_E7_ADMIN']}".encode()).decode()
+ADMIN = 'Basic ' + base64.b64encode(f"{os.environ.get('HANGAR_E7_COMPTE') or 'admin'}:{os.environ['HANGAR_E7_ADMIN']}".encode()).decode()
 LDAP = os.environ['HANGAR_E7_LDAP']
 ok = ko = 0
 

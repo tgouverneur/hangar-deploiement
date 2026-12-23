@@ -1,7 +1,8 @@
-# F-SOCLE-010 (RG-SOCLE-010, RG-SOCLE-130) : sans réglage, l'assistant de premier démarrage est actif, la création de
-# scripts interdite et l'encadrement des pages refusé (X-Frame-Options: DENY, RG-SOCLE-084) ; valeurs lues dans les
-# informations système de chaque instance (section hangar-properties).
-# Vérification SOCLE (rattrapage F, 2026-12-22).
+# F-SOCLE-010 (RG-SOCLE-010, RG-SOCLE-130, RG-SOCLE-140) : sans réglage, la création de scripts est interdite et
+# l'encadrement des pages refusé (X-Frame-Options: DENY, RG-SOCLE-084) ; le réglage de l'assistant de premier démarrage
+# n'existe plus (X-014, D-032 : le setup ne se passe pas) et n'est plus montré ; valeurs lues dans les informations
+# système de chaque instance (section hangar-properties).
+# Vérification SOCLE (rattrapage F, 2026-12-22) ; mise à jour à la vérification SOCLE X-012 à X-017 (2026-12-22).
 POST {{base}}/api/v1/session
 {"username": "{{utilisateur}}", "password": "{{mot_de_passe}}"}
 HTTP 200
@@ -19,14 +20,14 @@ jsonpath "$.items" count == 2
 GET {{base}}/api/v1/system-information/instances/{{i1}}
 HTTP 200
 [Asserts]
-jsonpath "$['hangar-properties']['hangar.onboarding.enabled']" == "true"
+jsonpath "$['hangar-properties']['hangar.onboarding.enabled']" not exists
 jsonpath "$['hangar-properties']['hangar.scripts.allow-creation']" == "false"
 jsonpath "$['hangar-properties']['hangar.http.deny-frame']" == "true"
 
 GET {{base}}/api/v1/system-information/instances/{{i2}}
 HTTP 200
 [Asserts]
-jsonpath "$['hangar-properties']['hangar.onboarding.enabled']" == "true"
+jsonpath "$['hangar-properties']['hangar.onboarding.enabled']" not exists
 jsonpath "$['hangar-properties']['hangar.scripts.allow-creation']" == "false"
 jsonpath "$['hangar-properties']['hangar.http.deny-frame']" == "true"
 

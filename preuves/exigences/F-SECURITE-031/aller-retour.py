@@ -10,10 +10,30 @@ python3 aller-retour.py <base> <mot de passe admin> <projet>.
   démarrage, le certificat est réenregistré (lu par les deux instances, par le répartiteur) et le fichier est supprimé ;
 - certificat retiré à la fin, quoi qu'il arrive. Code 0 si tout passe ; mot de passe jamais affiché.
 """
-import base64, io, json, subprocess, sys, time, urllib.error, urllib.request, zipfile
+import base64, io, json, os, pathlib, subprocess, sys, time, urllib.error, urllib.request, zipfile
+
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument.
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = pathlib.Path(__file__).resolve().parents[3]
+        for f in (racine / '.env', racine / '.env.example'):
+            if f.is_file():
+                for ligne in f.read_text(encoding='utf-8').splitlines():
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
 
 BASE, P, PROJET = sys.argv[1], sys.argv[2], sys.argv[3]
-ADMIN = 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode()
+ADMIN = 'Basic ' + base64.b64encode(':'.join(compte_admin(P)).encode()).decode()
 PEM = "-----BEGIN CERTIFICATE-----\nMIIB6TCCAY+gAwIBAgIUO2Ov3yBovG8xiIDykCbz0+5KH1swCgYIKoZIzj0EAwIw\nSjEkMCIGA1UEAwwbcHJldXZlLXNlY3VyaXRlLmV4YW1wbGUub3JnMRAwDgYDVQQK\nDAdFeGFtcGxlMRAwDgYDVQQLDAdQcmV1dmVzMB4XDTI2MTIyMDIzNDE1MFoXDTM2\nMTIxNzIzNDE1MFowSjEkMCIGA1UEAwwbcHJldXZlLXNlY3VyaXRlLmV4YW1wbGUu\nb3JnMRAwDgYDVQQKDAdFeGFtcGxlMRAwDgYDVQQLDAdQcmV1dmVzMFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEAJRFgjitjN3LEI7s6twPZmIoGp2avL552BITrQgN\nUnP14Ij+Ur4ptkUJkSzdK0jOWqfb2xOv2+nFzYMVZuYAcqNTMFEwHQYDVR0OBBYE\nFAOdKrqYF41izepMTE6uSqaSQNLLMB8GA1UdIwQYMBaAFAOdKrqYF41izepMTE6u\nSqaSQNLLMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgEYDgZ0BZ\nYPJaM/jUpZJbXfYrpQU5OM9I6je4aqSvx7ICIQCgaVaOw/tIuikaL7dg4QxWJeD/\nX8yRWTVbfRoCg6h23w==\n-----END CERTIFICATE-----\n"
 ID = 'c420363a97f93d0a7922522a784c65dbdec032a9'
 B2 = f'{PROJET}-backend-2-1'

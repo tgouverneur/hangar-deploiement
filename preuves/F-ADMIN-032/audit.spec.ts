@@ -1,7 +1,7 @@
 // F-ADMIN-032 : audit du courriel (RG-ADMIN-029) : une modification de la configuration du courriel est inscrite (domaine
 // « email », type « changed ») dans le journal d'audit de l'instance qui l'a faite, sans le mot de passe. La configuration
 // de la démonstration est remise à la fin.
-import { api, expect, test, unique } from '../aide-ecrans';
+import { api, expect, test, unique, UTILISATEUR } from '../aide-ecrans';
 import { audit } from '../aide-admin';
 
 test('Audit : modification du courriel', async () => {
@@ -18,7 +18,7 @@ test('Audit : modification du courriel', async () => {
   expect(tout.length).toBeGreaterThanOrEqual(2);
   for (const l of tout) {
     expect(l.type).toBe('changed');
-    expect(l.initiator).toMatch(/^admin\//);
+    expect(l.initiator).toMatch(new RegExp(`^${UTILISATEUR.replace(/\./g, '\\.')}/`));
     expect(JSON.stringify(l)).not.toContain(secret);
   }
   await ctx.dispose();
