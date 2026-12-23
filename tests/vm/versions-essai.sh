@@ -74,4 +74,5 @@ PY
 
 fabriquer "$N1" 9000:essai_maj_n1
 fabriquer "$N2" 9000:essai_maj_n1 9001:essai_maj_n2 --jamais-sain
-"$PUBLICATION/site.sh" "$N2" --sortie "$SORTIE/site" --publication "$SORTIE/$N2" --versions "$SORTIE/versions.json"
+"$PUBLICATION/site.sh" "$N2" --sortie "$SORTIE/site" --publication "$SORTIE/$N2" --versions "$SORTIE/versions.json" \
+  --adresse-site "$ADRESSE_SITE"
