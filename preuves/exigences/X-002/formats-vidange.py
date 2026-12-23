@@ -15,6 +15,27 @@ Les deux instances sont essayées.
 import re, subprocess, sys
 
 BASE, P, PROJET = sys.argv[1], sys.argv[2], sys.argv[3]
+
+
+def compte_admin(mdp):
+    """Administrateur de la pile (X-014, RG-SECURITE-151 : plus de compte « admin » sur une pile neuve) : celui que le
+    setup de la démonstration crée (.env : HANGAR_DEMO_UTILISATEUR, HANGAR_DEMO_MOT_DE_PASSE) ; à défaut, « admin »."""
+    import os, pathlib
+    def lire(cle):
+        if os.environ.get(cle):
+            return os.environ[cle]
+        for f in ('.env', '.env.example'):
+            p = pathlib.Path(__file__).resolve().parents[3] / f
+            if p.is_file():
+                for ligne in p.read_text(encoding='utf-8').splitlines():
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
+
+COMPTE, P = compte_admin(P)
 REP = f'{PROJET}-repartiteur-1'
 ok = ko = 0
 
@@ -45,7 +66,7 @@ for inst in ('backend-1', 'backend-2'):
                               'maven-releases-ex/com/example/big/1.0/big-1.0.jar')
     verif(f'{inst} : maven, identifiants refusés : deux 401', codes, ['401', '401'])
     verif(f'{inst} : maven : connexion réutilisée (corps lu)', reut, True)
-    codes, reut = deux_envois(inst, 'Apache Ivy/2.5.2', f'admin:{P}', 'depot-inconnu-f011/x/y/1.0/y-1.0.jar')
+    codes, reut = deux_envois(inst, 'Apache Ivy/2.5.2', f'{COMPTE}:{P}', 'depot-inconnu-f011/x/y/1.0/y-1.0.jar')
     verif(f'{inst} : ivy, dépôt inconnu : deux 404', codes, ['404', '404'])
     verif(f'{inst} : ivy : connexion réutilisée (corps lu)', reut, True)
     codes, reut = deux_envois(inst, 'curl/8', 'personne:mauvais', 'maven-releases-ex/com/example/big/1.0/big-1.0.jar')
