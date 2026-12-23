@@ -228,14 +228,21 @@ if ((${#ecrans[@]} + ${#ecrans_seuls[@]})); then
 fi
 
 # 4. Scénarios (D-028 : une instance tuée ; Q-TRAITEMENTS-007 : entrée déposée en base) : en dernier, un à la fois ; les deux
-#    instances doivent répondre ensuite.
+#    instances doivent répondre ensuite. Un scénario nommé par plusieurs fonctions (essais d'INSTALLATION : une machine
+#    ou un cluster pour une dizaine de fonctions) est joué une seule fois ; son résultat vaut pour chacune.
+declare -A resultat_scenario=()
 for sc in "${scenarios[@]}"; do
   IFS='|' read -r f marque nom <<<"$sc"
+  if [[ -n "${resultat_scenario[$nom]:-}" ]]; then
+    if [[ "${resultat_scenario[$nom]}" == ok ]]; then ok "$f/$marque ($nom, déjà joué)"
+    else defauts+=("$f/$marque ($nom) : rejoué, en échec"); fi
+    continue
+  fi
   info "$f : scénario $nom ($marque)"
   if python3 -I "$PREUVES/exigences/$nom" "$BASE" "$(valeur_env HANGAR_ADMIN_PASSWORD)" "$(projet)" >&2; then
-    ok "$f/$marque ($nom)"
+    ok "$f/$marque ($nom)"; resultat_scenario[$nom]=ok
   else
-    defauts+=("$f/$marque ($nom) : rejoué, en échec")
+    defauts+=("$f/$marque ($nom) : rejoué, en échec"); resultat_scenario[$nom]=ko
   fi
   for b in backend-1 backend-2; do
     attendre 120 docker exec "$(projet)-repartiteur-1" curl -sf "http://$b:8080$(valeur_env HANGAR_BACKEND_SANTE /actuator/health)" \

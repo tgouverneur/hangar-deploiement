@@ -11,12 +11,15 @@
 #   1. cluster (3 nœuds), contrôleur ingress-nginx (manifeste figé, empreinte contrôlée), PostgreSQL 17.5 et MinIO d'essai ;
 #   2. refus : valeurs avec un mot de passe en clair -> rien posé ;
 #   3. helm install --wait : 2 serveurs et 2 écrans prêts, notes, Ingress en HTTPS (certificat d'essai), helm test,
-#      santé et écrans par l'Ingress, jeton de setup au journal (compté, jamais affiché), aucun secret dans Helm ;
-#   4. helm upgrade vers une autre étiquette d'image (toutes les répliques remplacées) sous des lectures continues :
+#      santé et écrans par l'Ingress, jeton de setup au journal (une ligne par serveur, jamais affiché), aucun secret
+#      dans Helm ; assistant de setup mené par l'API (tests/setup-essai.py : jeton, chaque étape, fin, aucun compte
+#      par défaut) ;
+#   4. helm upgrade vers une autre étiquette d'image (toutes les répliques remplacées), mise à l'échelle activée
+#      (HorizontalPodAutoscaler), sous des lectures continues :
 #      aucune lecture perdue ; Secret des clés inchangé ;
 #   5. helm upgrade vers une image absente : échec, Hangar sert toujours ; helm rollback ;
 #   6. helm uninstall : plus rien de Hangar, sauf le Secret des clés (gardé) ;
-#   7. réinstallation sur la même base : Secret des clés relu tel quel, Hangar sain.
+#   7. réinstallation sur la même base : Secret des clés relu tel quel, Hangar sain, setup toujours fini, compte nommé.
 # Code 0 : tout est vert ; 1 : un contrôle en défaut (nommé).
 . "$(dirname "$0")/lib.sh"
 
@@ -123,6 +126,9 @@ controle "2 serveurs prêts" test "$(pret hangar-backend)" = 2
 controle "2 écrans prêts" test "$(pret hangar-frontend)" = 2
 noeuds="$(kubectl -n "$NS" get pods -l app.kubernetes.io/component=backend -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)"
 controle "serveurs répartis sur $noeuds nœuds (anti-affinité)" test "$noeuds" -ge 2
+pdb_min() { kubectl -n "$NS" get pdb "$1" -o jsonpath='{.spec.minAvailable}' 2>/dev/null; }
+controle "budgets d'interruption : serveurs minAvailable $(pdb_min hangar-backend), écrans minAvailable $(pdb_min hangar-frontend)" \
+  test "$(pdb_min hangar-backend)$(pdb_min hangar-frontend)" = 11
 controle "notes : adresse HTTPS" grep -q "https://hangar.example.org/" "$travail/install.txt"
 controle "notes : commande du jeton de setup" grep -q 'grep -i "setup token"' "$travail/install.txt"
 controle "notes : helm test" grep -q "helm test $REL -n $NS" "$travail/install.txt"
@@ -132,14 +138,14 @@ controle "écrans par l'Ingress en HTTPS : 200" test "$("${CURL[@]}" "$URL/")" =
 code_sante="$("${CURL[@]}" "$URL/api/v1/status")"
 controle "serveur par l'Ingress (/api/v1/status) : $code_sante" test "$code_sante" = 200
 code_setup="$("${CURL[@]}" "$URL/api/v1/setup")"
-info "état du setup par l'Ingress (/api/v1/setup) : $code_setup (200 sans session attendu quand X-014 est intégré)"
+controle "état du setup par l'Ingress (/api/v1/setup) : $code_setup" test "$code_setup" = 200
 # Sans --logs : le pod de test réussi est supprimé aussitôt (hook-delete-policy), ses journaux avec.
 code_test=0; helm test "$REL" -n "$NS" > "$travail/test.txt" 2>&1 || code_test=$?
 controle "helm test (accueil et santé UP) : code $code_test, $(grep -o 'Phase: *[A-Za-z]*' "$travail/test.txt" | tr -s ' ')" \
   test "$code_test" -eq 0
 journaux="$(kubectl -n "$NS" logs -l app.kubernetes.io/component=backend --tail=-1 --prefix 2>/dev/null)"
 n_jeton="$(grep -ci "setup token" <<<"$journaux" || true)"
-info "lignes « setup token » au journal des serveurs : $n_jeton (jeton non affiché) ; attendu 1 par serveur une fois X-014 intégré"
+controle "une ligne « setup token » par serveur au journal : $n_jeton (jeton non affiché)" test "$n_jeton" -eq 2
 # R-I-29 : aucun secret dans ce que Helm garde ni dans les journaux.
 fuite() { # fuite <texte> : vrai si un des secrets d'essai y est
   grep -qF -e "$MDP_DB" -e "$SECRET_S3" <<<"$1"
@@ -154,6 +160,19 @@ controle "aucun secret dans helm get manifest, hors le Secret des clés" \
 controle "aucun secret dans les journaux des serveurs" aucune_fuite "$journaux"
 empreinte_cles() { kubectl -n "$NS" get secret "$REL-keys" -o jsonpath='{.data.keys\.json}' | sha256sum | cut -c1-16; }
 cles_avant="$(empreinte_cles)"
+
+# Assistant de setup mené par l'API (X-014, D-032, R-I-22) : jeton lu au journal, comme l'indiquent les notes ; chaque
+# étape (pas de certificat sur Kubernetes : D-031) ; fin ; aucun compte par défaut.
+JETON="$(grep -o 'enter the setup token: [^[:space:]]*' <<<"$journaux" | head -1 | sed 's/^enter the setup token: //')"
+UTIL="operateur"; MDP="$(alea)"
+if HANGAR_SETUP_TOKEN="$JETON" HANGAR_ESSAI_UTILISATEUR="$UTIL" HANGAR_ESSAI_MOT_DE_PASSE="$MDP" \
+   python3 -I "$DEPLOIEMENT/tests/setup-essai.py" "https://hangar.example.org" --vers 127.0.0.1:28443 --mode kubernetes; then
+  ok "assistant de setup mené de bout en bout sur Kubernetes ($(duree))"
+else
+  erreur "assistant de setup sur Kubernetes"; r=1
+fi
+setup_fini() { curl -sS --max-time 10 --cacert "$travail/tls.crt" \
+  --resolve hangar.example.org:28443:127.0.0.1 "$URL/api/v1/setup" | grep -q '"required":false'; }
 
 # Lectures continues par l'Ingress (écrans et API) pendant les mises à jour.
 sonder() {
@@ -174,7 +193,8 @@ bilan_sonde() { # bilan_sonde <description>
 : > "$travail/sonde.txt"; sonder & sondeur=$!
 avant="$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$REL" -o name | sort)"
 if helm upgrade "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" --set image.backend.tag="$VERSION-essai2" \
-     --set image.frontend.tag="$VERSION-essai2" --wait --timeout 15m > "$travail/upgrade.txt" 2>&1; then
+     --set image.frontend.tag="$VERSION-essai2" --set backend.autoscaling.enabled=true \
+     --wait --timeout 15m > "$travail/upgrade.txt" 2>&1; then
   ok "helm upgrade (révision 2) ($(duree))"
 else
   erreur "helm upgrade en échec"; tail -5 "$travail/upgrade.txt" >&2; r=1
@@ -187,6 +207,8 @@ kubectl -n "$NS" wait --for=delete $avant --timeout=180s >/dev/null 2>&1 || true
 apres="$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$REL" -o name | sort)"
 controle "toutes les répliques remplacées ($(wc -l <<<"$avant") avant, $(wc -l <<<"$apres") après, aucune en commun)" test -z "$(comm -12 <(echo "$avant") <(echo "$apres"))"
 controle "Secret des clés inchangé après helm upgrade (RG-INSTALLATION-008)" test "$(empreinte_cles)" = "$cles_avant"
+hpa="$(kubectl -n "$NS" get hpa hangar-backend -o jsonpath='{.spec.minReplicas}-{.spec.maxReplicas}' 2>/dev/null)"
+controle "mise à l'échelle des serveurs activée par helm upgrade : HorizontalPodAutoscaler $hpa (2-6)" test "$hpa" = 2-6
 
 # 5. Mise à jour vers une image absente : échec, Hangar sert toujours (maxUnavailable 0) ; retour arrière.
 : > "$travail/sonde.txt"; sonder & sondeur=$!
@@ -220,6 +242,11 @@ fi
 controle "réinstallation : Secret des clés relu, inchangé" test "$(empreinte_cles)" = "$cles_avant"
 controle "réinstallation : 2 serveurs prêts" test "$(pret hangar-backend)" = 2
 controle "réinstallation : helm test" test_chart
+controle "réinstallation : setup toujours fini (l'assistant ne revient pas)" setup_fini
+connexion() { test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert "$travail/tls.crt" \
+  --resolve hangar.example.org:28443:127.0.0.1 -H 'Content-Type: application/json' \
+  --data-binary "{\"username\":\"$UTIL\",\"password\":\"$MDP\"}" "$URL/api/v1/session")" = 200; }
+controle "réinstallation : le compte nommé du setup se connecte" connexion
 helm uninstall "$REL" -n "$NS" --wait --timeout 5m >/dev/null 2>&1 || true
 
 info "durée totale : $(duree)"
