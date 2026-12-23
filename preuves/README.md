@@ -61,3 +61,11 @@ servis par les deux instances (`F-FORMATS-010`).
   chaque démarrage (CN et nom alternatif `serveur-tls`, organisation « Hangar essai », unité « HTTPS » sur 443 et « LDAPS »
   sur 636 : `ldaps://serveur-tls` sans port rend l'unité LDAPS) ; les preuves des certificats distants
   (F-COQUILLE-033, F-SECURITE-024, -029) le lisent par l'API, l'approuvent puis le retirent du magasin de confiance.
+
+X-014, FORMATS (vérification, 2026-12-23) : `F-FORMATS-088/formats.hurl` et `ecran.spec.ts` jouent l'API et l'écran
+Administration > Repository > Formats sur la pile de démonstration sans rien changer (refus seulement : 404, 400, 403,
+409 `format.in-use`). La bascule réelle passe par une installation neuve montée à côté de la pile :
+`exigences/F-FORMATS-090/setup-formats.py` (passes `api`, `sans-maven`, `ecran` ; base `hangar_x014f`, conteneurs
+`<pile>-x014f-*`, noms distincts de ceux de `exigences/X-014/` pour que les deux coexistent), appelé par
+`F-FORMATS-089/scenario` (`formats-coupes.py` : passe `api`) et `F-FORMATS-090/scenario` (`etape-formats.py` : passes
+`sans-maven` et `ecran`, `assistant-formats.ecran.ts`). Chaque passe : ~2 à 4 min (démarrage d'un serveur neuf).
