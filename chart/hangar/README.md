@@ -76,7 +76,7 @@ helm test hangar -n hangar --hide-notes    # ends with "Phase: Succeeded"
 | `backend.resources`, `backend.java` | 1 CPU, 2 Gi (limit 3 Gi); heap 2g | Server resources and Java memory |
 | `ingress.enabled`, `className`, `host`, `annotations`, `tls.secretName` | on, empty, (required), none, empty | Ingress; HTTPS is yours |
 | `ingress.httpsUpstream` | false | HTTPS ends before the Ingress: marks the session cookie Secure |
-| `docker.enabled`, `portRange`, `service.type`, `tls.secretName` | off, `18000-18019`, `LoadBalancer`, empty | Ports of the docker repositories (one per repository, 100 at most), published by a Service; TLS with your certificate |
+| `docker.enabled`, `portRange`, `service.type`, `tls.secretName` | off, `18000-18019`, `LoadBalancer`, empty | Ports of the docker repositories (one per repository, 100 at most), published by a Service; TLS with your certificate. With `NodePort`, each node port is the port itself, so the node port range of the cluster (`--service-node-port-range`) must hold `portRange` |
 | `secrets.keys.existingSecret` | empty | Secret with `keys.json`, the keys that encrypt stored secrets. Empty: created once by the chart, kept on upgrade and uninstall |
 | `versionsUrl` | empty | Address of the public versions file (new version warning) |
 | `proxy.http`, `proxy.https`, `proxy.noProxy` | empty | Outbound proxy for proxy repositories and the versions file |

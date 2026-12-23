@@ -1,5 +1,9 @@
 # Cluster d'essai du chart (outils/essai-chart-kind.sh) : un nœud de contrôle, qui porte le contrôleur Ingress, et deux
 # nœuds de travail (répliques réparties). L'Ingress n'est joignable que depuis le poste (127.0.0.1).
+# Ports docker (R-I-28) : la plage des ports de nœud est ouverte à 18000-32767 pour que chaque nodePort soit le port du
+# dépôt (18000-18019). Ils ne sont pas publiés sur le poste (ses ports 18000-18099 sont pris par la pile) : le client de
+# l'essai les joint depuis un nœud, sur le réseau de kind. Deux correctifs : seul celui de la version de kubeadm employée
+# par kind s'applique (v1beta3 : extraArgs en table ; v1beta4 : en liste).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
@@ -10,6 +14,19 @@ nodes:
         nodeRegistration:
           kubeletExtraArgs:
             node-labels: "ingress-ready=true"
+      - |
+        apiVersion: kubeadm.k8s.io/v1beta3
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            service-node-port-range: "18000-32767"
+      - |
+        apiVersion: kubeadm.k8s.io/v1beta4
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            - name: service-node-port-range
+              value: "18000-32767"
     extraPortMappings:
       - containerPort: 80
         hostPort: 28080

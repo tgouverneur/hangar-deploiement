@@ -91,6 +91,7 @@ jobs:
           publication/installeur.sh "${{ steps.version.outputs.version }}"
           --sortie "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
           --versions-url "$SITE_URL/releases/versions.json"
+          --site-url "$SITE_URL"
 
       - name: Versions file
         if: env.HANGAR_PUBLIER == 'oui'

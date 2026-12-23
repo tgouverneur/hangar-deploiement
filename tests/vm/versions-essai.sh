@@ -69,7 +69,8 @@ d["backend"] = {"reference": sys.argv[3], "digest": sys.argv[4]}
 d["frontend"]["reference"] = sys.argv[5]
 json.dump(d, open(sys.argv[2], "w"), indent=2)
 PY
-  "$PUBLICATION/installeur.sh" "$v" --sortie "$D" --versions-url "$ADRESSE_SITE/releases/versions.json"
+  "$PUBLICATION/installeur.sh" "$v" --sortie "$D" --versions-url "$ADRESSE_SITE/releases/versions.json" \
+    --site-url "$ADRESSE_SITE"
   "$PUBLICATION/fichier-versions.sh" ajouter --fichier "$SORTIE/versions.json" --version "$v" --images "$D/images.json" \
     --installeur-url "$ADRESSE_SITE/releases/$v/install.sh" --installeur-sha256 "$(cut -d' ' -f1 "$D/install.sh.sha256")" \
     --notes "$ADRESSE_SITE/releases/$v" --minimum-from "$N"

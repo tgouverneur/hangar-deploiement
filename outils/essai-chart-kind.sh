@@ -20,6 +20,10 @@
 #   5. helm upgrade vers une image absente : échec, Hangar sert toujours ; helm rollback ;
 #   6. helm uninstall : plus rien de Hangar, sauf le Secret des clés (gardé) ;
 #   7. réinstallation sur la même base : Secret des clés relu tel quel, Hangar sain, setup toujours fini, compte nommé.
+# Ports docker (R-I-28, étape 3) : docker.enabled en NodePort avec le certificat d'essai ; chaque nodePort est le port ;
+# dépôt docker hosted créé par l'API ; envoi puis tirage d'une image en HTTPS sur hangar.example.org:<port montré par
+# Hangar>, depuis un nœud (client containerd « ctr », identifiants du compte du setup) ; sans certificat, les notes
+# avertissent. Clé de chiffrement créée par le chart marquée « createdBy: installation » (R-I-35, côté kind).
 # Code 0 : tout est vert ; 1 : un contrôle en défaut (nommé).
 . "$(dirname "$0")/lib.sh"
 
@@ -38,7 +42,7 @@ MANIFESTE_INGRESS="$HANGAR_RACINE/.outils/telechargements/ingress-nginx-kind-v1.
 EMPREINTE_INGRESS="cb84b0ea747c9149cce08aef4e95b1e55f183f07299f40e7009043e960a0133f"
 [[ -f "$MANIFESTE_INGRESS" ]] && [[ "$(sha256sum "$MANIFESTE_INGRESS" | cut -d' ' -f1)" == "$EMPREINTE_INGRESS" ]] \
   || echec "manifeste ingress-nginx absent ou modifié : $MANIFESTE_INGRESS"
-for i in "$IMG_BACKEND" "$IMG_FRONTEND" postgres:17.5 bitnamilegacy/minio:2025.4.22; do
+for i in "$IMG_BACKEND" "$IMG_FRONTEND" postgres:17.5 bitnamilegacy/minio:2025.4.22 "$IMG_NGINX"; do
   docker image inspect "$i" >/dev/null 2>&1 || echec "image $i absente du poste"
 done
 
@@ -82,7 +86,7 @@ docker tag "$IMG_BACKEND" "essai.local/hangar/hangar-backend:$VERSION-essai2"
 docker tag "$IMG_FRONTEND" "essai.local/hangar/hangar-frontend:$VERSION-essai2"
 kind load docker-image --name "$CLUSTER" "essai.local/hangar/hangar-backend:$VERSION" "essai.local/hangar/hangar-frontend:$VERSION" \
   "essai.local/hangar/hangar-backend:$VERSION-essai2" "essai.local/hangar/hangar-frontend:$VERSION-essai2" \
-  postgres:17.5 bitnamilegacy/minio:2025.4.22 >/dev/null 2>&1 || echec "chargement des images dans kind"
+  postgres:17.5 bitnamilegacy/minio:2025.4.22 "$IMG_NGINX" >/dev/null 2>&1 || echec "chargement des images dans kind"
 ok "images chargées dans kind ($(duree))"
 controleur_cree() { [[ -n "$(kubectl get pods -n ingress-nginx -l app.kubernetes.io/component=controller -o name)" ]]; }
 attendre 120 controleur_cree || echec "contrôleur Ingress pas créé"
@@ -160,6 +164,10 @@ fuite() { # fuite <texte> : vrai si un des secrets d'essai y est
 }
 cle="$(kubectl -n "$NS" get secret "$REL-keys" -o jsonpath='{.data.keys\.json}' | base64 -d | sed -nE 's/.*"key": "([^"]+)".*/\1/p')"
 controle "Secret des clés créé (une clé de 256 bits)" test "$(printf '%s' "$cle" | base64 -d 2>/dev/null | wc -c)" -eq 32
+# R-I-35 (côté kind) : le fichier de clés créé par le chart porte le marqueur que lit l'assistant (valeur non affichée).
+marque="$(kubectl -n "$NS" get secret "$REL-keys" -o jsonpath='{.data.keys\.json}' | base64 -d \
+  | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("createdBy"), d.get("active"))')"
+controle "Secret des clés : « \"createdBy\": \"installation\" », clé active k1 ($marque)" test "$marque" = "installation k1"
 aucune_fuite() { ! fuite "$1" && ! grep -qF -- "$cle" <<<"$1"; }
 controle "aucun secret dans helm get values -a" aucune_fuite "$(helm get values "$REL" -n "$NS" -a)"
 controle "aucun secret dans helm get notes" aucune_fuite "$(helm get notes "$REL" -n "$NS")"
@@ -184,6 +192,64 @@ else
 fi
 setup_fini() { curl -sS --max-time 10 --cacert "$travail/tls.crt" \
   --resolve hangar.example.org:28443:127.0.0.1 "$URL/api/v1/setup" | grep -q '"required":false'; }
+
+# Ports docker en NodePort (R-I-28, RG-INSTALLATION-007).
+controle "Service $REL-docker : type NodePort" \
+  test "$(kubectl -n "$NS" get svc "$REL-docker" -o jsonpath='{.spec.type}' 2>/dev/null)" = NodePort
+paires="$(kubectl -n "$NS" get svc "$REL-docker" -o jsonpath='{range .spec.ports[*]}{.port}={.nodePort}{"\n"}{end}' 2>/dev/null)"
+controle "Service $REL-docker : 20 ports (18000-18019), chaque nodePort égal au port" \
+  bash -c '[ "$(grep -c . <<<"$1")" -eq 20 ] && ! awk -F= "\$1!=\$2{e=1} END{exit !e}" <<<"$1" && grep -qx 18000=18000 <<<"$1" && grep -qx 18019=18019 <<<"$1"' _ "$paires"
+controle "notes : plage des ports de nœud à ouvrir (--service-node-port-range), sans l'avertissement du HTTP en clair" \
+  bash -c "grep -q -- '--service-node-port-range' '$travail/install.txt' && ! grep -q 'no certificate is set for these ports' '$travail/install.txt'"
+# Essai négatif de la plage : un port de nœud hors de la plage ouverte est refusé par Kubernetes.
+if sortie="$(kubectl -n "$NS" create service nodeport essai-hors-plage --tcp=9:9 --node-port=17999 2>&1)"; then
+  erreur "port de nœud 17999 accepté hors de la plage 18000-32767"; r=1; kubectl -n "$NS" delete svc essai-hors-plage >/dev/null 2>&1
+else
+  controle "port de nœud 17999 refusé (plage 18000-32767 : « $(grep -o 'valid range[^.]*' <<<"$sortie" | head -1) »)" grep -q 'valid range' <<<"$sortie"
+fi
+# Sans certificat : les notes avertissent (rendu par le serveur, rien n'est changé).
+if notes_sans="$(helm upgrade "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" --set docker.tls.secretName= --dry-run=server 2>/dev/null \
+     | sed -n '/^NOTES:/,$p')"; then
+  controle "sans certificat des ports docker : les notes avertissent (insecure-registries)" \
+    bash -c 'grep -q "no certificate is set for these ports" <<<"$1" && grep -q "insecure-registries" <<<"$1"' _ "$notes_sans"
+else erreur "helm upgrade --dry-run=server sans certificat des ports docker"; r=1; fi
+# Dépôt docker hosted créé par l'API avec le compte du setup ; port attribué dans la plage.
+pot="$travail/pot"
+curl -sS -o /dev/null -c "$pot" --cacert "$travail/tls.crt" --resolve hangar.example.org:28443:127.0.0.1 \
+  -H 'Content-Type: application/json' --data-binary "{\"username\":\"$UTIL\",\"password\":\"$MDP\"}" "$URL/api/v1/session" || true
+xsrf="$(awk '$6=="XSRF-TOKEN"{print $7}' "$pot" 2>/dev/null)"
+port_docker="$(curl -sS -b "$pot" --cacert "$travail/tls.crt" --resolve hangar.example.org:28443:127.0.0.1 \
+  -H 'Content-Type: application/json' -H "X-XSRF-TOKEN: $xsrf" \
+  --data-binary '{"name":"essai-docker","format":"docker","kind":"hosted","online":true,"storage":{"name":"default","checkContentType":false},"hosted":{"uploadPolicy":"ALLOW"},"docker":{}}' \
+  "$URL/api/v1/repositories" | python3 -I -c 'import json,sys; print((json.load(sys.stdin).get("docker") or {}).get("port") or "")' 2>/dev/null)"
+if [[ "$port_docker" =~ ^180[01][0-9]$ ]]; then
+  ok "dépôt docker hosted créé ; port montré par Hangar : $port_docker (plage du chart 18000-18019)"
+  # Client : containerd d'un nœud de travail ; hangar.example.org désigne le nœud de contrôle, joint sur son port de nœud.
+  NOEUD="$CLUSTER-worker"
+  ip_cp="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CLUSTER-control-plane")"
+  docker exec "$NOEUD" sh -c "echo '$ip_cp hangar.example.org' >> /etc/hosts"
+  docker cp "$travail/tls.crt" "$NOEUD:/tmp/essai-docker-ca.crt" >/dev/null
+  CIBLE="hangar.example.org:$port_docker/demo/app:1.0"
+  code_v2="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert /tmp/essai-docker-ca.crt \
+    "https://hangar.example.org:$port_docker/v2/" 2>/dev/null)"
+  controle "https://hangar.example.org:$port_docker/v2/ par le port de nœud, certificat du Secret approuvé : $code_v2 (200 ou 401)" \
+    bash -c "[[ '$code_v2' =~ ^(200|401)$ ]]"
+  code_clair="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://hangar.example.org:$port_docker/v2/" 2>/dev/null)"
+  controle "le même port en HTTP clair : refusé par le relais TLS ($code_clair)" bash -c "[[ ! '$code_clair' =~ ^(200|401)$ ]]"
+  ctr_() { docker exec "$NOEUD" ctr -n k8s.io "$@"; }
+  pousse_tire() {
+    ctr_ images tag --force "essai.local/hangar/hangar-frontend:$VERSION" "$CIBLE" >/dev/null \
+      && ctr_ images push --tlscacert /tmp/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" >"$travail/push.txt" 2>&1 \
+      && ctr_ images rm "$CIBLE" >/dev/null \
+      && docker exec "$NOEUD" ctr -n essai-docker images pull --tlscacert /tmp/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" \
+           >"$travail/pull.txt" 2>&1 \
+      && docker exec "$NOEUD" ctr -n essai-docker images ls -q | grep -qxF "$CIBLE"
+  }
+  if pousse_tire; then ok "image envoyée puis tirée en HTTPS sur $CIBLE (port de nœud = port montré par Hangar)"
+  else erreur "envoi ou tirage sur $CIBLE : $(tail -2 "$travail/push.txt" "$travail/pull.txt" 2>/dev/null | tr '\n' ' ' | cut -c1-300)"; r=1; fi
+else
+  erreur "dépôt docker hosted : port « $port_docker » hors de la plage du chart"; r=1
+fi
 
 # Lectures continues par l'Ingress (écrans et API) pendant les mises à jour.
 sonder() {

@@ -31,6 +31,8 @@ umask 022
 HANGAR_INSTALLER_VERSION="dev"
 # Adresse par défaut du fichier des versions : vide tant que le domaine du site n'est pas décidé.
 DEFAULT_VERSIONS_URL=""
+# Adresse du site (renvois au guide de mise à jour) : vide tant que le domaine du site n'est pas décidé.
+DEFAULT_SITE_URL=""
 
 CONF_DIR=/etc/hangar
 CONF_FILE=$CONF_DIR/install.conf
@@ -44,10 +46,15 @@ LOG_FILE=$LOG_DIR/installer.log
 LOCK_FILE=/run/hangar-installer.lock
 PROJECT=hangar
 SERVER_UID=10001
-# Délai du contrôle de santé, en secondes : --timeout (gardé dans install.conf), sinon HANGAR_HEALTH_TIMEOUT, sinon 1800 s
-# (une petite machine lente a mis 1 119 s au premier démarrage).
+# Délai du contrôle de santé de l'installation, en secondes : --timeout (gardé dans install.conf), sinon
+# HANGAR_HEALTH_TIMEOUT, sinon 1800 s (une petite machine lente a mis 1 119 s au premier démarrage).
 HEALTH_TIMEOUT_DEFAULT=1800
 HEALTH_TIMEOUT=""
+# Délai de santé des mises à jour (nouvelle version, redémarrage après une sauvegarde impossible, retour arrière) :
+# --update-timeout (gardé dans install.conf), sinon HANGAR_UPDATE_TIMEOUT, sinon 600 s ; une installation d'avant ce
+# réglage (sans UPDATE_TIMEOUT dans install.conf) prend aussi 600 s.
+UPDATE_TIMEOUT_DEFAULT=600
+UPDATE_TIMEOUT=""
 BACKUPS_KEPT=3
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -105,11 +112,21 @@ Options:
                             Same value as image.registry of the Helm chart, e.g. registry.example.org/hangar
   --versions-url <url>      Address of the versions file
   --proxy <url>             Outgoing HTTP proxy for the installer and for Hangar
-  --timeout <seconds>       How long to wait for Hangar to be healthy (default: 1800; kept for updates)
+  --timeout <seconds>       How long the installation waits for Hangar to be healthy (default: 1800; kept)
+  --update-timeout <seconds>
+                            How long an update or a rollback waits for Hangar to be healthy; a new version that is
+                            not healthy by then is rolled back (default: 600; kept)
   --purge                   uninstall: also delete data, configuration and backups
   --force                   install: try on a system that is not supported
   --yes                     Do not ask anything
 EOF
+}
+
+# Renvoi au guide de mise à jour : son adresse sur le site marqué par la publication, sinon le nom de la page (aussi
+# embarquée dans les écrans de Hangar).
+upgrade_guide() { # <section>
+  if [[ -n $DEFAULT_SITE_URL ]]; then printf '%s/docs/install/upgrade#%s' "${DEFAULT_SITE_URL%/}" "$1"
+  else printf 'the page "Upgrade Hangar" of the Hangar documentation (install/upgrade#%s)' "$1"; fi
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -117,7 +134,7 @@ EOF
 
 ACTION=""
 OPT_HOSTNAME="" OPT_HTTP="" OPT_HTTPS="" OPT_DOCKER="" OPT_DATA="" OPT_VERSION="" OPT_TO="" OPT_REGISTRY=""
-OPT_VERSIONS_URL="" OPT_PROXY="" OPT_TIMEOUT="" OPT_PURGE=0 OPT_FORCE=0 OPT_YES=0 OPT_REQ_BY="" OPT_REQ_ID="" OPT_FROM_REQUEST=0
+OPT_VERSIONS_URL="" OPT_PROXY="" OPT_TIMEOUT="" OPT_UPDATE_TIMEOUT="" OPT_PURGE=0 OPT_FORCE=0 OPT_YES=0 OPT_REQ_BY="" OPT_REQ_ID="" OPT_FROM_REQUEST=0
 
 parse_args() {
   while (($#)); do
@@ -136,6 +153,7 @@ parse_args() {
       --versions-url) OPT_VERSIONS_URL=${2:?}; shift ;;
       --proxy) OPT_PROXY=${2:?}; shift ;;
       --timeout) OPT_TIMEOUT=${2:?}; shift ;;
+      --update-timeout) OPT_UPDATE_TIMEOUT=${2:?}; shift ;;
       --requested-by) OPT_REQ_BY=${2:?}; shift ;;
       --request-id) OPT_REQ_ID=${2:?}; shift ;;
       --from-request) OPT_FROM_REQUEST=1 ;;
@@ -214,6 +232,7 @@ load_conf() {
       HOSTNAME) HOSTNAME_=$v ;; HTTP_PORT) HTTP_PORT=$v ;; HTTPS_PORT) HTTPS_PORT=$v ;;
       DOCKER_FIRST) DOCKER_FIRST=$v ;; DOCKER_LAST) DOCKER_LAST=$v ;; DATA_DIR) DATA_DIR=$v ;;
       REGISTRY) REGISTRY_=$v ;; VERSIONS_URL) VERSIONS_URL=$v ;; PROXY) PROXY_=$v ;; HEALTH_TIMEOUT) HEALTH_TIMEOUT=$v ;;
+      UPDATE_TIMEOUT) UPDATE_TIMEOUT=$v ;;
     esac
   done < "$CONF_FILE"
   return 0
@@ -232,6 +251,7 @@ REGISTRY=$REGISTRY_
 VERSIONS_URL=$VERSIONS_URL
 PROXY=$PROXY_
 HEALTH_TIMEOUT=$HEALTH_TIMEOUT
+UPDATE_TIMEOUT=$UPDATE_TIMEOUT
 EOF
   chmod 0600 "$CONF_FILE.tmp"; mv "$CONF_FILE.tmp" "$CONF_FILE"
 }
@@ -249,6 +269,7 @@ apply_options() { # options de la ligne de commande par-dessus la configuration 
   [[ -n $OPT_VERSIONS_URL ]] && VERSIONS_URL=$OPT_VERSIONS_URL
   [[ -n $OPT_PROXY ]] && PROXY_=$OPT_PROXY
   [[ -n $OPT_TIMEOUT ]] && HEALTH_TIMEOUT=$OPT_TIMEOUT
+  [[ -n $OPT_UPDATE_TIMEOUT ]] && UPDATE_TIMEOUT=$OPT_UPDATE_TIMEOUT
   HOSTNAME_=${HOSTNAME_:-$(hostname -f 2>/dev/null || hostname)}
   HTTP_PORT=${HTTP_PORT:-80}; HTTPS_PORT=${HTTPS_PORT:-443}
   DOCKER_FIRST=${DOCKER_FIRST:-18000}; DOCKER_LAST=${DOCKER_LAST:-18019}
@@ -258,6 +279,9 @@ apply_options() { # options de la ligne de commande par-dessus la configuration 
   HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-${HANGAR_HEALTH_TIMEOUT:-$HEALTH_TIMEOUT_DEFAULT}}
   [[ $HEALTH_TIMEOUT =~ ^[0-9]+$ ]] && (( HEALTH_TIMEOUT >= 60 && HEALTH_TIMEOUT <= 86400 )) \
     || die 2 "--timeout: use a number of seconds between 60 and 86400."
+  UPDATE_TIMEOUT=${UPDATE_TIMEOUT:-${HANGAR_UPDATE_TIMEOUT:-$UPDATE_TIMEOUT_DEFAULT}}
+  [[ $UPDATE_TIMEOUT =~ ^[0-9]+$ ]] && (( UPDATE_TIMEOUT >= 60 && UPDATE_TIMEOUT <= 86400 )) \
+    || die 2 "--update-timeout: use a number of seconds between 60 and 86400."
   if [[ -n $REGISTRY_ ]]; then
     REGISTRY_=${REGISTRY_%/}
     [[ $REGISTRY_ =~ ^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] \
@@ -1014,7 +1038,9 @@ restore_backup() { # <dossier> <version>
   docker compose --project-name "$PROJECT" --env-file "$ENV_FILE" -f "$OPT/current/compose.yml" stop backend frontend >> "$LOG_FILE" 2>&1 || true
   # configuration et clés de la sauvegarde
   tar -C / -xpf "$dir/etc-hangar.tar" >> "$LOG_FILE" 2>&1 || return 1
+  local delai=$UPDATE_TIMEOUT   # le délai de l'opération en cours, pas celui de la configuration sauvegardée
   load_conf || return 1
+  UPDATE_TIMEOUT=$delai
   rm -rf "$DATA_DIR/hangar/tls.restore"; mkdir -p "$DATA_DIR/hangar/tls.restore"
   tar -C "$DATA_DIR/hangar/tls.restore" -xpf "$dir/tls.tar" >> "$LOG_FILE" 2>&1 || return 1
   rm -rf "$DATA_DIR/hangar/tls"; mv "$DATA_DIR/hangar/tls.restore/tls" "$DATA_DIR/hangar/tls"; rmdir "$DATA_DIR/hangar/tls.restore"
@@ -1027,7 +1053,7 @@ restore_backup() { # <dossier> <version>
   compose exec -T postgres pg_restore -U hangar -d hangar --exit-on-error < "$dir/database.dump" >> "$LOG_FILE" 2>&1 || return 1
   render_proxy
   compose up -d --remove-orphans >> "$LOG_FILE" 2>&1 || return 1
-  wait_healthy "$HEALTH_TIMEOUT"
+  wait_healthy "$UPDATE_TIMEOUT"
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1064,9 +1090,10 @@ do_install() {
     say "    Configuration found in $CONF_DIR: kept."
   fi
   if [[ ! -f $KEYS_FILE ]]; then
-    # La clé de chiffrement des secrets est créée ici, 256 bits ; l'assistant la montre.
+    # La clé de chiffrement des secrets est créée ici, 256 bits, marquée « créée par l'installation » : l'assistant la
+    # montre une fois. Un keys.json posé avant l'installation n'est pas touché (ni marqué).
     ( umask 077
-      printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}]}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" > "$KEYS_FILE" )
+      printf '{"createdBy": "installation", "active": "k1", "keys": [{"id": "k1", "key": "%s"}]}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" > "$KEYS_FILE" )
   fi
   chown "$SERVER_UID:$SERVER_UID" "$KEYS_FILE"; chmod 0600 "$KEYS_FILE"; chmod 0600 "$ENV_FILE"
   install -d -m 0700 "$DATA_DIR"
@@ -1176,7 +1203,7 @@ do_update() {
   local b=$REL_VERSION; STATUS_TO=$b
   local cur_major; cur_major=$(sed -n 's/^POSTGRES_MAJOR=//p' "$OPT/current/images.env")
   if [[ -n $cur_major && -n $REL_POSTGRES_MAJOR && $cur_major != "$REL_POSTGRES_MAJOR" ]]; then
-    refuse_update "This version needs PostgreSQL $REL_POSTGRES_MAJOR; see the upgrade guide."
+    refuse_update "This version needs PostgreSQL $REL_POSTGRES_MAJOR; see $(upgrade_guide postgresql)."
   fi
   step "Downloading Hangar $b"
   local why
@@ -1194,7 +1221,7 @@ do_update() {
   BACKUP_ERROR="" BACKUP_DIR=""
   if ! backup_now "$a"; then
     compose up -d >> "$LOG_FILE" 2>&1 || true
-    wait_healthy "$HEALTH_TIMEOUT" || true
+    wait_healthy "$UPDATE_TIMEOUT" || true
     maintenance_off
     rm -rf "$vdir"
     write_status rolled-back "Backup failed: $BACKUP_ERROR. Nothing was changed."
@@ -1219,9 +1246,9 @@ do_update() {
     if ! compose up -d --remove-orphans >> "$LOG_FILE" 2>&1; then reason="version $b could not be started"; fi
   fi
   if [[ -z $reason ]]; then
-    step "Checking Hangar $b (up to $HEALTH_TIMEOUT s)"
+    step "Checking Hangar $b (up to $UPDATE_TIMEOUT s)"
     write_status checking
-    wait_healthy "$HEALTH_TIMEOUT" || reason="Hangar $b did not become healthy in $HEALTH_TIMEOUT s"
+    wait_healthy "$UPDATE_TIMEOUT" || reason="Hangar $b did not become healthy in $UPDATE_TIMEOUT s"
   fi
   if [[ -z $reason ]]; then
     maintenance_off
@@ -1245,7 +1272,7 @@ do_update() {
   compose down >> "$LOG_FILE" 2>&1 || true
   maintenance_off
   write_status failed "Rollback failed. Hangar is stopped. Backup: $BACKUP_DIR."
-  printf 'Rollback failed. Hangar is stopped. Backup: %s. See the upgrade guide.\n' "$BACKUP_DIR" >&2
+  printf 'Rollback failed. Hangar is stopped. Backup: %s. See %s.\n' "$BACKUP_DIR" "$(upgrade_guide rollback-failed)" >&2
   log "Failed: rollback failed"
   exit 4
 }
@@ -1289,7 +1316,7 @@ do_rollback() {
   compose down >> "$LOG_FILE" 2>&1 || true
   maintenance_off
   write_status failed "Rollback failed. Hangar is stopped. Backup: $bdir."
-  printf 'Rollback failed. Hangar is stopped. Backup: %s. See the upgrade guide.\n' "$bdir" >&2
+  printf 'Rollback failed. Hangar is stopped. Backup: %s. See %s.\n' "$bdir" "$(upgrade_guide rollback-failed)" >&2
   exit 4
 }
 
@@ -1306,16 +1333,16 @@ do_recover() {
   local st=$DATA_DIR/hangar/update/status.json cur
   cur=$(installed_version) || exit 0
   [[ -f $st ]] || exit 0
-  python3 -I - "$st" "$cur" <<'PY' || true
+  python3 -I - "$st" "$cur" "$(upgrade_guide rollback)" <<'PY' || true
 import json, os, sys, datetime
-path, cur = sys.argv[1:3]
+path, cur, guide = sys.argv[1:4]
 d = json.load(open(path, encoding="utf-8"))
 if d.get("state") in ("backing-up", "updating", "checking"):
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     kept = cur == d.get("fromVersion")
     d.update(state="rolled-back" if kept else "failed", updatedAt=now, finishedAt=now,
              detail=f"The update was interrupted: the machine stopped during the update. Hangar {cur} was started"
-                    + (" without change." if kept else "; check it with 'install.sh status' and see the upgrade guide."))
+                    + (" without change." if kept else f"; check it with 'install.sh status' and see {guide}."))
     tmp = path + ".tmp"
     json.dump(d, open(tmp, "w"), indent=2); os.chmod(tmp, 0o644); os.replace(tmp, path)
 PY

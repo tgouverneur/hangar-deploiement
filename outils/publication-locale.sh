@@ -164,7 +164,8 @@ printf 'site=%s\nregistre=%s\n' "$ADRESSE_SITE" "$ADRESSE_REGISTRE" > "$TLS/adre
   --backend "$BACKEND" --frontend "$FRONTEND"
 "$PUBLICATION/chart.sh" "$version" --registre "127.0.0.1:$REGISTRE_PORT" --registre-public "$ADRESSE_REGISTRE" --sortie "$D" \
   --ca-file "$TLS/ca.pem"
-"$PUBLICATION/installeur.sh" "$version" --sortie "$D" --versions-url "$ADRESSE_SITE/releases/versions.json"
+"$PUBLICATION/installeur.sh" "$version" --sortie "$D" --versions-url "$ADRESSE_SITE/releases/versions.json" \
+  --site-url "$ADRESSE_SITE"
 args=(--fichier "$SORTIE/versions.json" --version "$version" --images "$D/images.json"
       --installeur-url "$ADRESSE_SITE/releases/$version/install.sh" --installeur-sha256 "$(cut -d' ' -f1 "$D/install.sh.sha256")"
       --notes "$ADRESSE_SITE/releases/$version")
