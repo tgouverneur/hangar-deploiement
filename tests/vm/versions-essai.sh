@@ -5,7 +5,8 @@
 #   N+2 : N+1 plus une seconde migration (table essai_maj_n2), dont le serveur ne devient JAMAIS sain (sa santé est
 #         déplacée sur un autre port : /actuator/health répond 404 sur 8080). Essai seulement : jamais publiée.
 #
-#   tests/vm/versions-essai.sh <N> <N+1> <N+2> [--sortie d] [--adresse-site url]
+#   tests/vm/versions-essai.sh <N> <N+1> <N+2> [--sortie d] [--adresse-site url] [--site d]
+#   (--site : le dépôt hangar-site dont le site est reconstruit, comme publication-locale.sh --site)
 #
 # Les mêmes étapes que la publication (installeur.sh, fichier-versions.sh, site.sh) ; seules les images du serveur sont
 # dérivées de celle de N au lieu d'être reconstruites. Registre et site de l'essai local (127.0.0.1:5000, :5443).
@@ -14,11 +15,12 @@ ICI="$(cd "$(dirname "$0")" && pwd)"
 . "$ICI/../../publication/commun.sh"
 
 N="${1:-}"; N1="${2:-}"; N2="${3:-}"; shift 3 || true
-SORTIE="$HANGAR_RACINE/.publication"; ADRESSE_SITE="https://127.0.0.1:5443"
+SORTIE="$HANGAR_RACINE/.publication"; ADRESSE_SITE="https://127.0.0.1:5443"; SITE_DEPOT=""
 while (($#)); do
   case "$1" in
     --sortie) SORTIE="$2"; shift ;;
     --adresse-site) ADRESSE_SITE="$2"; shift ;;
+    --site) SITE_DEPOT="$2"; shift ;;
     *) echec "option inconnue : $1" ;;
   esac
   shift
@@ -78,4 +80,4 @@ PY
 fabriquer "$N1" 9000:essai_maj_n1
 fabriquer "$N2" 9000:essai_maj_n1 9001:essai_maj_n2 --jamais-sain
 "$PUBLICATION/site.sh" "$N2" --sortie "$SORTIE/site" --publication "$SORTIE/$N2" --versions "$SORTIE/versions.json" \
-  --adresse-site "$ADRESSE_SITE"
+  --adresse-site "$ADRESSE_SITE" ${SITE_DEPOT:+--site "$SITE_DEPOT"}
