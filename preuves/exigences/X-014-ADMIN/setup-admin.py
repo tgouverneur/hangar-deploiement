@@ -134,7 +134,7 @@ def audit_complet(c, base=None):
     items = rep.get('items') if isinstance(rep, dict) else rep
     textes = {}
     for i in items or []:
-        code, t = c.texte(f'/logs/instances/{urllib.parse.quote(str(i.get("id")))}/files/content?name=audit/audit.log&last=1048576', base=base)
+        code, t = c.texte(f'/logs/instances/{urllib.parse.quote(str(i.get("id")))}/files/content?name=audit/audit.log&last=102400', base=base)
         textes[i.get('id')] = t if code == 200 else None
     return textes
 
@@ -367,7 +367,9 @@ def sante_mot_de_passe_initial(c, base):
 
 
 def passe_api(inst):
-    jeton_long = re.compile(r'Hangar is not set up yet\. Open (\S+) in a browser and enter the setup token: (\S+)')
+    # RG-ADMIN-103 : « Open {adresse} in a browser… » ; sans adresse de base ni HANGAR_PUBLIC_URL, « the public address of
+    # Hangar » (essai X-013, hangar-backend 1b02e76 : jamais l'adresse interne de l'instance).
+    jeton_long = re.compile(r'Hangar is not set up yet\. Open (.+?) in a browser and enter the setup token: (\S+)')
     inst.demarrer(n=2)
     b1, b2 = inst.bases
 
