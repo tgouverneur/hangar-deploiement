@@ -8,6 +8,7 @@ fichier de valeurs du chart, /install-hangar.md (Markdown, toutes les sections) 
 rejouer-preuves.sh : non utilisés.
 """
 import os, sys
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(__file__))
 from commun import lancer, racine
 

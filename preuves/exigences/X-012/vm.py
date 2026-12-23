@@ -7,6 +7,7 @@ servis, puis tests/vm/essai-vm.sh sur une machine Debian 13 vierge, supprimée e
 du rejeu. Arguments de rejouer-preuves.sh : non utilisés.
 """
 import sys
+sys.dont_write_bytecode = True
 sys.path.insert(0, __import__("os").path.dirname(__file__))
 from commun import lancer, nouvelle_serie, publier
 

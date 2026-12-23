@@ -8,6 +8,7 @@ refusé, rien construit ; publication vers un registre extérieur sans HANGAR_PU
 rejouer-preuves.sh : non utilisés.
 """
 import hashlib, json, os, re, subprocess, sys
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(__file__))
 from commun import DEPLOIEMENT, SORTIE, lancer, nouvelle_serie, publier
 
