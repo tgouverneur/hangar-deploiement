@@ -5,8 +5,8 @@ Publie une version d'essai par le pipeline local (images construites depuis les 
 outils/essai-chart-kind.sh avec ces images, sous le [verrou] pile-2 (le cluster kind compte comme une pile, D-024).
 Arguments de rejouer-preuves.sh (base, mot de passe, projet) : non utilisés.
 """
-import sys
-sys.path.insert(0, __import__("os").path.dirname(__file__))
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
 from commun import lancer, nouvelle_serie, publier, images
 
 n, _, _ = nouvelle_serie()
@@ -14,6 +14,11 @@ if publier(n) != 0: sys.exit("publication locale en échec")
 backend, frontend = images(n)
 for i in (backend, frontend):
     if lancer("docker", "pull", "-q", i) != 0: sys.exit(f"image {i} introuvable dans le registre de l'essai")
-autre = "pile-1" if __import__("os").environ.get("HANGAR_VERROU_REJEU") == "pile-2" else "pile-2"
-sys.exit(lancer("bash", "outils/verrou.sh", "executer", autre, "--attente", "3600", "--qui", "verification-installation-kind",
-                "--", "bash", "outils/essai-chart-kind.sh", "--backend", backend, "--frontend", frontend))
+essai = ["bash", "outils/essai-chart-kind.sh", "--backend", backend, "--frontend", frontend]
+# Le cluster compte comme une pile (D-024). HANGAR_VERROU_KIND=rejeu : le rejeu a pris son verrou de pile pour ce seul
+# cluster (rejeu limité aux fonctions de ce scénario) ; sinon le cluster prend l'autre verrou de pile.
+if os.environ.get("HANGAR_VERROU_KIND") == "rejeu":
+    sys.exit(lancer(*essai))
+autre = "pile-1" if os.environ.get("HANGAR_VERROU_REJEU") == "pile-2" else "pile-2"
+sys.exit(lancer("bash", "outils/verrou.sh", "executer", autre, "--attente", "3600", "--qui", f"verification-installation-kind-{os.getpid()}",
+                "--", *essai))

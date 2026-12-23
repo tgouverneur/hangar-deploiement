@@ -10,7 +10,8 @@
 # Machine : tests/vm/conteneur.sh (Debian 13 avec systemd ; sans KVM, la VM qemu n'est pas praticable), supprimée en
 # sortant, réussi ou non. Le jeton de setup et les mots de passe ne sont jamais affichés.
 # Étapes :
-#   1. refus sans root ; installeur et somme lus sur le site ; installation de N : Docker posé, sortie (adresse, jeton),
+#   1. refus sans root ; contrôles groupés (système non pris en charge et port 443 pris, rien écrit) ; installeur et
+#      somme lus sur le site ; installation de N : Docker posé, sortie (adresse, jeton),
 #      services, journal de l'installeur sans secret, certificat temporaire, HTTP → HTTPS ;
 #   2. assistant de setup mené par l'API (tests/setup-essai.py) : jeton, chaque étape, certificat téléversé, fin, aucun
 #      compte par défaut ; le proxy sert le certificat téléversé ; fichier d'essai envoyé ;
@@ -90,9 +91,22 @@ dans curl -fsS -o /root/install.sh "$SITE/releases/$N/install.sh" && dans curl -
   || echec "installeur de $N introuvable sur le site de l'essai"
 controle "installeur de $N et sa somme lus sur le site ; somme juste" \
   dans bash -c 'cd /root && [ "$(sha256sum install.sh | cut -d" " -f1)" = "$(cut -d" " -f1 install.sh.sha256)" ]'
-code=0; dans su -s /bin/bash nobody -c "bash /root/install.sh install --yes" > "$travail/sans-root.txt" 2>&1 || code=$?
+dans install -m 0755 /root/install.sh /tmp/install.sh
+code=0; dans su -s /bin/bash nobody -c "bash /tmp/install.sh install --yes" > "$travail/sans-root.txt" 2>&1 || code=$?
 controle "sans root : « Run this installer as root (sudo). », code $code" \
   bash -c "[ $code -eq 1 ] && grep -qF 'Run this installer as root (sudo).' '$travail/sans-root.txt'"
+# Contrôles groupés avant tout changement (R-I-03, R-I-04, RG-INSTALLATION-014, -015) : système annoncé comme Debian 11
+# et port 443 pris par un autre programme ; les deux défauts listés ensemble, rien écrit.
+dans bash -c 'mv /etc/os-release /etc/os-release.essai && sed "s/^VERSION_ID=.*/VERSION_ID=\"11\"/" /usr/lib/os-release > /etc/os-release'
+dans bash -c 'cd /tmp && nohup python3 -m http.server 443 --bind 0.0.0.0 >/dev/null 2>&1 & echo $! > /root/occupant.pid'
+attendre 10 dans bash -c 'ss -Hltn "sport = :443" | grep -q .'
+installeur controles install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+controle "contrôles groupés : « Unsupported system debian 11 » et « Port 443 is already used by python3 » ensemble, code $code" \
+  bash -c "[ $code -eq 1 ] && grep -qF 'Unsupported system debian 11' '$travail/controles.txt' && grep -qF 'Port 443 is already used by python3' '$travail/controles.txt' && grep -qF 'problem(s) found. Nothing was changed.' '$travail/controles.txt'"
+controle "contrôles groupés : rien écrit (/etc/hangar, /opt/hangar absents ; pas de Docker)" \
+  dans bash -c "[ ! -e /etc/hangar ] && [ ! -e /opt/hangar ] && ! command -v docker"
+dans bash -c 'pkill -f "http[.]server 443"; mv -f /etc/os-release.essai /etc/os-release'
+attendre 20 dans bash -c '! ss -Hltn "sport = :443" | grep -q .'
 installeur install install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
 if ((code != 0)); then erreur "installation de $N : code $code"; tail -25 "$travail/install.txt" >&2; exit 1; fi
 ok "installation de $N : code 0 ($(duree))"
