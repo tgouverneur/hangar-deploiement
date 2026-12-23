@@ -146,6 +146,14 @@ controle "helm test (accueil et santé UP) : code $code_test, $(grep -o 'Phase: 
 journaux="$(kubectl -n "$NS" logs -l app.kubernetes.io/component=backend --tail=-1 --prefix 2>/dev/null)"
 n_jeton="$(grep -ci "setup token" <<<"$journaux" || true)"
 controle "une ligne « setup token » par serveur au journal : $n_jeton (jeton non affiché)" test "$n_jeton" -eq 2
+# Essai X-013 : chaque ligne montre l'adresse publique (jamais celle du pod), et c'est le même jeton sur chaque serveur.
+lignes_jeton="$(grep -i "setup token" <<<"$journaux")"
+controle "lignes du jeton : « Open https://hangar.example.org/ … », aucune adresse de pod (:8080)" \
+  bash -c '[ "$(grep -c "Open https://hangar.example.org/ in a browser" <<<"$1")" -eq 2 ] && ! grep -q ":8080" <<<"$1"' _ "$lignes_jeton"
+n_jetons_distincts="$(grep -o 'enter the setup token: [^[:space:]]*' <<<"$lignes_jeton" | sort -u | wc -l)"
+controle "le même jeton sur les 2 serveurs ($n_jetons_distincts jeton distinct)" test "$n_jetons_distincts" -eq 1
+controle "notes : « always the same token » et vérification par l'Ingress (curl …/api/v1/setup)" \
+  bash -c "grep -q 'always the same token' '$travail/install.txt' && grep -q 'https://hangar.example.org/api/v1/setup' '$travail/install.txt'"
 # R-I-29 : aucun secret dans ce que Helm garde ni dans les journaux.
 fuite() { # fuite <texte> : vrai si un des secrets d'essai y est
   grep -qF -e "$MDP_DB" -e "$SECRET_S3" <<<"$1"

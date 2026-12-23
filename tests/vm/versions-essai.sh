@@ -5,7 +5,8 @@
 #   N+2 : N+1 plus une seconde migration (table essai_maj_n2), dont le serveur ne devient JAMAIS sain (sa santé est
 #         déplacée sur un autre port : /actuator/health répond 404 sur 8080). Essai seulement : jamais publiée.
 #
-#   tests/vm/versions-essai.sh <N> <N+1> <N+2> [--sortie d] [--adresse-site url]
+#   tests/vm/versions-essai.sh <N> <N+1> <N+2> [--sortie d] [--adresse-site url] [--site d]
+#   (--site : le dépôt hangar-site dont le site est reconstruit, comme publication-locale.sh --site)
 #
 # Les mêmes étapes que la publication (installeur.sh, fichier-versions.sh, site.sh) ; seules les images du serveur sont
 # dérivées de celle de N au lieu d'être reconstruites. Registre et site de l'essai local (127.0.0.1:5000, :5443).
@@ -14,11 +15,12 @@ ICI="$(cd "$(dirname "$0")" && pwd)"
 . "$ICI/../../publication/commun.sh"
 
 N="${1:-}"; N1="${2:-}"; N2="${3:-}"; shift 3 || true
-SORTIE="$HANGAR_RACINE/.publication"; ADRESSE_SITE="https://127.0.0.1:5443"
+SORTIE="$HANGAR_RACINE/.publication"; ADRESSE_SITE="https://127.0.0.1:5443"; SITE_DEPOT=""
 while (($#)); do
   case "$1" in
     --sortie) SORTIE="$2"; shift ;;
     --adresse-site) ADRESSE_SITE="$2"; shift ;;
+    --site) SITE_DEPOT="$2"; shift ;;
     *) echec "option inconnue : $1" ;;
   esac
   shift
@@ -26,6 +28,9 @@ done
 est_version "$N" && est_version "$N1" && est_version "$N2" || echec "usage : versions-essai.sh <N> <N+1> <N+2>"
 [[ -f "$SORTIE/$N/images.json" ]] || echec "$N n'a pas été publiée par l'essai local ($SORTIE/$N/images.json)"
 REG="127.0.0.1:5000"
+# Adresse du registre écrite dans le fichier des versions : celle de N (publication-locale.sh --adresse-registre).
+lire_ref() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["backend"]["reference"])' "$1"; }
+PUB="$(lire_ref "$SORTIE/$N/images.json")"; PUB="${PUB%/hangar/hangar-backend:*}"
 
 lire() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]])' "$@"; }
 
@@ -57,7 +62,7 @@ fabriquer() { # <version> <migrations…> [--jamais-sain]
   docker pull -q "$REG/hangar/hangar-frontend@$(lire "$SORTIE/$N/images.json" frontend digest)" >/dev/null
   docker tag "$REG/hangar/hangar-frontend@$(lire "$SORTIE/$N/images.json" frontend digest)" "$fr"
   docker push -q "$fr" >/dev/null
-  python3 -I - "$SORTIE/$N/images.json" "$D/images.json" "$ref" "$dig" "$fr" <<'PY'
+  python3 -I - "$SORTIE/$N/images.json" "$D/images.json" "$PUB${ref#"$REG"}" "$dig" "$PUB${fr#"$REG"}" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 d["backend"] = {"reference": sys.argv[3], "digest": sys.argv[4]}
@@ -75,4 +80,4 @@ PY
 fabriquer "$N1" 9000:essai_maj_n1
 fabriquer "$N2" 9000:essai_maj_n1 9001:essai_maj_n2 --jamais-sain
 "$PUBLICATION/site.sh" "$N2" --sortie "$SORTIE/site" --publication "$SORTIE/$N2" --versions "$SORTIE/versions.json" \
-  --adresse-site "$ADRESSE_SITE"
+  --adresse-site "$ADRESSE_SITE" ${SITE_DEPOT:+--site "$SITE_DEPOT"}

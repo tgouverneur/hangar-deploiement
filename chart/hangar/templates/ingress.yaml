@@ -1,7 +1,7 @@
 {{- /*
-RG-INSTALLATION-002, -006: the Ingress replaces the load balancer of the local stack. Same routing, without session
-affinity: API, repositories and single sign-on (SAML, OIDC: RG-SECURITE-121) go to the servers, everything else to the
-screens. HTTPS is handled here, by your certificate, never by Hangar (D-031).
+The Ingress replaces the load balancer of the local stack. Same routing, without session
+affinity: API, repositories and single sign-on (SAML, OIDC) go to the servers, everything else to the
+screens. HTTPS is handled here, by your certificate, never by Hangar.
 */ -}}
 {{- if .Values.ingress.enabled }}
 {{- $backend := include "hangar.backend" . }}

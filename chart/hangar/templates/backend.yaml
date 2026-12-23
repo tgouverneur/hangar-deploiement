@@ -1,7 +1,7 @@
 {{- /*
-Hangar servers (RG-INSTALLATION-001, -002, -005): several replicas without session affinity (X-002), probes on the
-server's health check, one replica replaced at a time, clean stop (D-009). The first replica of a new version applies the
-migrations, the others wait (RG-STOCKAGE-108, RG-INSTALLATION-011).
+Hangar servers: several replicas without session affinity, probes on the
+server's health check, one replica replaced at a time, clean stop. The first replica of a new version applies the
+migrations, the others wait.
 */ -}}
 {{- $backend := include "hangar.backend" . }}
 {{- $https := include "hangar.https" . }}
@@ -44,7 +44,7 @@ spec:
         - name: {{ . }}
         {{- end }}
       {{- end }}
-      # RG-INSTALLATION-005: a clean stop loses no request. The replica leaves the Service first (preStop), then the
+      # A clean stop loses no request. The replica leaves the Service first (preStop), then the
       # server finishes the requests in progress (HANGAR_SHUTDOWN_TIMEOUT, 30 s).
       terminationGracePeriodSeconds: 60
       securityContext:
@@ -80,9 +80,14 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            # RG-SOCLE-133: the server knows it runs on Kubernetes (setup assistant: HTTPS handled in front, no certificate step).
+            # The server knows it runs on Kubernetes (setup assistant: HTTPS handled in front, no certificate step).
             - name: HANGAR_DEPLOYMENT_MODE
               value: kubernetes
+            {{- if and .Values.ingress.enabled .Values.ingress.host }}
+            # Public address, shown with the setup token in the log (never the address of the pod).
+            - name: HANGAR_PUBLIC_URL
+              value: {{ printf "%s://%s/" (ternary "https" "http" (eq (include "hangar.https" .) "true")) .Values.ingress.host | quote }}
+            {{- end }}
             # Each replica's name in the cluster's views (instances, logs).
             - name: HANGAR_NOEUD
               valueFrom:
@@ -136,7 +141,7 @@ spec:
               value: {{ ternary "true" "false" (eq $https "true") | quote }}
             {{- if .Values.docker.enabled }}
             {{- $ports := splitList "-" (include "hangar.dockerPorts" .) }}
-            # RG-INSTALLATION-007: the server only gives docker repositories ports of the published range.
+            # The server only gives docker repositories ports of the published range.
             - name: HANGAR_DOCKER_PORT_FIRST
               value: {{ index $ports 0 | quote }}
             - name: HANGAR_DOCKER_PORT_LAST
@@ -145,7 +150,7 @@ spec:
               value: {{ index $ports 0 | quote }}
             {{- end }}
             {{- with .Values.versionsUrl }}
-            # X-017, D-035: address of the public versions file.
+            # Address of the public versions file.
             - name: HANGAR_UPDATES_DEFAULT_URL
               value: {{ . | quote }}
             {{- end }}
@@ -165,7 +170,7 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           startupProbe:
-            # Migrations of a new version can take a few minutes (RG-INSTALLATION-011).
+            # Migrations of a new version can take a few minutes.
             httpGet:
               path: /actuator/health/liveness
               port: http

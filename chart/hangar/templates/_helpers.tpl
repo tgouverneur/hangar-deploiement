@@ -62,13 +62,13 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%d-%d" $first $last -}}
 {{- end -}}
 
-{{/* Is the public address HTTPS? (RG-INSTALLATION-006) */}}
+{{/* Is the public address HTTPS? */}}
 {{- define "hangar.https" -}}
 {{- if or .Values.ingress.tls.secretName .Values.ingress.httpsUpstream -}}true{{- end -}}
 {{- end -}}
 
 {{/*
-Refusals with the message of the rule, before anything is created (RG-INSTALLATION-001, -003, -004, -006).
+Refusals with the message of the rule, before anything is created.
 values.schema.json checks the types; these checks give the reason.
 */}}
 {{- define "hangar.validate" -}}

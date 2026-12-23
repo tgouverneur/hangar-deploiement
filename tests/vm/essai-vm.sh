@@ -100,14 +100,29 @@ controle "sans root : « Run this installer as root (sudo). », code $code" \
 dans bash -c 'mv /etc/os-release /etc/os-release.essai && sed "s/^VERSION_ID=.*/VERSION_ID=\"11\"/" /usr/lib/os-release > /etc/os-release'
 dans bash -c 'cd /tmp && nohup python3 -m http.server 443 --bind 0.0.0.0 >/dev/null 2>&1 & echo $! > /root/occupant.pid'
 attendre 10 dans bash -c 'ss -Hltn "sport = :443" | grep -q .'
-installeur controles install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+installeur controles install --hostname "$HOTE" --version "$N" --versions-url "$SITE/releases/versions.json" --yes
 controle "contrôles groupés : « Unsupported system debian 11 » et « Port 443 is already used by python3 » ensemble, code $code" \
   bash -c "[ $code -eq 1 ] && grep -qF 'Unsupported system debian 11' '$travail/controles.txt' && grep -qF 'Port 443 is already used by python3' '$travail/controles.txt' && grep -qF 'problem(s) found. Nothing was changed.' '$travail/controles.txt'"
 controle "contrôles groupés : rien écrit (/etc/hangar, /opt/hangar absents ; pas de Docker)" \
   dans bash -c "[ ! -e /etc/hangar ] && [ ! -e /opt/hangar ] && ! command -v docker"
 dans bash -c 'pkill -f "http[.]server 443"; mv -f /etc/os-release.essai /etc/os-release'
 attendre 20 dans bash -c '! ss -Hltn "sport = :443" | grep -q .'
-installeur install install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+# Essai X-013 : --registry sans le chemin des images (hôte seul, ancienne convention) : refusé avant toute action, code 2.
+installeur registre-sans-chemin install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+controle "--registry sans chemin : refusé avant toute action (« --registry: use <host[:port]>/<path> … »), code $code, pas de Docker" \
+  bash -c "[ $code -eq 2 ] && grep -qF -- '--registry: use <host[:port]>/<path>' '$travail/registre-sans-chemin.txt' && ! docker exec $NOM sh -c 'command -v docker'"
+# --registry vers un chemin où les images ne sont pas : Docker est posé, puis l'image est refusée ; le message nomme la
+# référence fautive, ce que Docker a répondu, ce qui reste sur la machine (Docker, pas Hangar) et le journal.
+installeur mauvais-registre install --hostname "$HOTE" --registry 10.0.2.2:5000/inconnu --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+controle "image introuvable : code $code, référence fautive affichée (10.0.2.2:5000/inconnu/hangar-backend@sha256:…)" \
+  bash -c "[ $code -eq 1 ] && grep -qE 'Cannot download the image 10\.0\.2\.2:5000/inconnu/hangar-backend@sha256:[0-9a-f]{64} of Hangar $N: ' '$travail/mauvais-registre.txt'"
+controle "image introuvable : « Docker … was installed and is kept; Hangar was not installed. », pas « Nothing was installed »" \
+  bash -c "grep -qE 'Docker [0-9.]+ was installed and is kept; Hangar was not installed\.' '$travail/mauvais-registre.txt' && ! grep -q 'Nothing was installed' '$travail/mauvais-registre.txt'"
+controle "échec : « Installer log: /var/log/hangar/installer.log » affiché" sortie_a mauvais-registre "Installer log: /var/log/hangar/installer.log"
+controle "échec : rien de Hangar posé (/opt/hangar absent)" dans bash -c "[ ! -e /opt/hangar ]"
+# Installation sans --registry : le fichier des versions de l'essai nomme 10.0.2.2:5000/hangar, joignable de la machine
+# (essai X-013 : il nommait 127.0.0.1:5000). --timeout 300 : délai gardé pour la mise à jour vers N+2, jamais saine.
+installeur install install --hostname "$HOTE" --version "$N" --versions-url "$SITE/releases/versions.json" --timeout 300 --yes
 if ((code != 0)); then erreur "installation de $N : code $code"; tail -25 "$travail/install.txt" >&2; exit 1; fi
 ok "installation de $N : code 0 ($(duree))"
 controle "sortie : « Hangar $N is running. »" sortie_a install "Hangar $N is running."
@@ -115,6 +130,21 @@ controle "sortie : adresse https://$HOTE/" sortie_a install "Open: https://$HOTE
 JETON="$(sed -nE 's/^Setup token: ([^ ]+) \(single use\)$/\1/p' "$travail/install.txt")"
 controle "sortie : jeton de setup (${#JETON} caractères, non affiché)" test "${#JETON}" -ge 32
 controle "sortie : avertissement du certificat temporaire" sortie_a install "temporary self-signed"
+controle "images tirées de l'adresse du fichier des versions (10.0.2.2:5000/hangar/…)" \
+  dans grep -q '^IMG_BACKEND=10\.0\.2\.2:5000/hangar/hangar-backend@sha256:' "/opt/hangar/versions/$N/images.env"
+controle "délai gardé dans install.conf (HEALTH_TIMEOUT=300) et start_period du serveur à 300 s" \
+  dans bash -c "grep -qx 'HEALTH_TIMEOUT=300' /etc/hangar/install.conf && grep -q 'start_period: 300s' /opt/hangar/versions/$N/compose.yml"
+controle "HANGAR_DEPLOYMENT_MODE=vm et HANGAR_PUBLIC_URL=https://$HOTE/ posés au serveur" \
+  dans bash -c "docker exec hangar-backend-1 env | grep -qx 'HANGAR_DEPLOYMENT_MODE=vm' && docker exec hangar-backend-1 env | grep -qx 'HANGAR_PUBLIC_URL=https://$HOTE/'"
+controle "journal du serveur : « Hangar $N (…) is up » (version publiée, pas 0.1.0-SNAPSHOT)" \
+  bash -c "docker exec $NOM docker logs hangar-backend-1 2>&1 | grep -q 'Hangar $N (' && ! docker exec $NOM docker logs hangar-backend-1 2>&1 | grep -q 'SNAPSHOT'"
+controle "journal du serveur : la ligne du jeton montre https://$HOTE/, aucune adresse interne" \
+  bash -c "docker exec $NOM docker logs hangar-backend-1 2>&1 | grep -i 'setup token' | grep -q 'Open https://$HOTE/ in a browser' && ! docker exec $NOM docker logs hangar-backend-1 2>&1 | grep -i 'setup token' | grep -q ':8080'"
+code=0; dans bash /root/install.sh token > "$travail/token.txt" 2>&1 || code=$?
+controle "install.sh token : le même jeton que l'installation, code $code" \
+  bash -c "[ $code -eq 0 ] && grep -qxF 'Setup token: $JETON (single use)' '$travail/token.txt'"
+controle "install.sh status : « Setup: not finished » et la commande du jeton" \
+  bash -c "docker exec $NOM bash /root/install.sh status | grep -q 'Setup: not finished.*install.sh token'"
 controle "Docker installé par l'installeur ($(dans docker version --format '{{.Server.Version}}' 2>/dev/null))" dans docker compose version
 controle "hangar.service actif et lancé au démarrage" dans bash -c "systemctl is-active hangar.service && systemctl is-enabled hangar.service"
 controle "hangar-update.path actif" dans systemctl is-active hangar-update.path
@@ -148,6 +178,9 @@ attendre 10 servi
 controle "le proxy sert le certificat téléversé dans l'assistant (10 s au plus)" servi
 controle "certificat écrit par le serveur dans <data-dir>/hangar/tls, temporaire retiré" \
   dans bash -c "ls /var/lib/hangar/hangar/tls/ && [ ! -f /var/lib/hangar/hangar/tls/temporary ]"
+code=0; dans bash /root/install.sh token > "$travail/token-fini.txt" 2>&1 || code=$?
+controle "install.sh token après le setup : refus « The setup is already finished… », code $code, aucun jeton" \
+  bash -c "[ $code -eq 1 ] && grep -qF 'The setup is already finished' '$travail/token-fini.txt' && ! grep -q 'Setup token:' '$travail/token-fini.txt'"
 
 # 2 bis. Ports docker en HTTPS par le proxy (R-I-09, RG-INSTALLATION-021) : dépôt docker hosted créé par l'API, image
 #        poussée puis tirée par le client docker de la machine, qui approuve le certificat téléversé.
@@ -249,7 +282,9 @@ controle "uninstall : données gardées (« Data kept in … »), code $code" \
   bash -c "[ $code -eq 0 ] && grep -qF 'Data kept in /var/lib/hangar' '$travail/desinst.txt'"
 controle "uninstall : plus de hangar.service, Docker gardé" \
   dans bash -c "! systemctl cat hangar.service >/dev/null 2>&1 && docker version >/dev/null"
-installeur reinst install --hostname "$HOTE" --registry 10.0.2.2:5000 --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+installeur reinst install --hostname "$HOTE" --registry 10.0.2.2:5000/hangar --version "$N" --versions-url "$SITE/releases/versions.json" --yes
+controle "réinstallation avec --registry 10.0.2.2:5000/hangar (même convention que image.registry)" \
+  dans grep -q '^IMG_BACKEND=10\.0\.2\.2:5000/hangar/hangar-backend@sha256:' "/opt/hangar/versions/$N/images.env"
 controle "réinstallation : « Configuration found … kept. » et « Setup was already completed. », pas de jeton, code $code" \
   bash -c "[ $code -eq 0 ] && grep -qF 'kept.' '$travail/reinst.txt' && grep -qF 'Setup was already completed.' '$travail/reinst.txt' && ! grep -q '^Setup token' '$travail/reinst.txt'"
 attendre 60 bash -c "[ \"\$(curl -sS -o /dev/null -w '%{http_code}' -k --max-time 10 --resolve '$HOTE:443:$IP' -u '$UTIL:$MDP' 'https://$HOTE/repository/maven-releases/org/example/essai/1.0/essai-1.0.txt')\" = 200 ]"

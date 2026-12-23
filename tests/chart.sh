@@ -49,6 +49,7 @@ attendu "cookie non Secure sans HTTPS" "HANGAR_COOKIE_SECURE\$"
 absent "aucune base posée par le chart (D-030)" "kind: StatefulSet"
 absent "pas de ports docker par défaut (RG-INSTALLATION-007)" "essai-hangar-docker"
 absent "aucun mot de passe d'administrateur par défaut (X-014)" "HANGAR_ADMIN_PASSWORD"
+attendu "adresse publique donnée au serveur (ligne du jeton, essai X-013)" "value: \"http://hangar.example.org/\""
 
 # Stockage fichier, ports docker avec TLS, mandataire, mise à l'échelle.
 helm_ template essai "$CHART" "${B[@]}" --set storage.type=file --set docker.enabled=true --set docker.tls.secretName=docker-tls \
@@ -65,6 +66,21 @@ attendu "plage transmise au serveur" "HANGAR_DOCKER_PORT_LAST"
 attendu "mandataire sortant pour Java" "-Dhttp.proxyHost=proxy.example.org -Dhttp.proxyPort=3128"
 attendu "mise à l'échelle (HorizontalPodAutoscaler)" "kind: HorizontalPodAutoscaler"
 attendu "TLS de l'Ingress" "secretName: hangar-tls"
+attendu "adresse publique en HTTPS avec le certificat de l'Ingress" "value: \"https://hangar.example.org/\""
+helm_ template essai "$CHART" "${B[@]}" --set ingress.enabled=false > "$rendu" || { erreur "rendu sans Ingress"; exit 1; }
+absent "sans Ingress : aucune adresse publique inventée" "HANGAR_PUBLIC_URL"
+
+# Essai X-013 : rien de ce qui est livré à l'exploitant (chart empaqueté, notes, installeur VM) ne cite de référence interne
+# du dossier d'analyse (exigence, décision, règle, question…). Essai négatif : un fichier qui en cite une est refusé.
+REF='\b(X|D|RG-[A-Z]+|Q-[A-Z]+|F-[A-Z]+|E-[A-Z]+|R-I)-[0-9]{2,3}\b'
+if trouve="$(grep -rnE "$REF" "$CHART" "$DEPLOIEMENT/vm/install.sh")"; then
+  erreur "références internes dans ce qui est livré : $(head -3 <<<"$trouve")"; r=1
+else ok "aucune référence interne dans le chart ni l'installeur VM"; fi
+printf '# Example (RG-INSTALLATION-001)\n' > "$rendu"
+grep -qE "$REF" "$rendu" && ok "essai négatif : une référence interne est reconnue" || { erreur "motif des références internes"; r=1; }
+notes="$(cat "$CHART/templates/NOTES.txt")"
+grep -q "always the same token" <<<"$notes" && ok "notes : le même jeton sur chaque serveur" || { erreur "notes : jeton identique non dit"; r=1; }
+grep -q "/api/v1/setup" <<<"$notes" && ok "notes : vérification par l'Ingress (curl)" || { erreur "notes : vérification par l'Ingress absente"; r=1; }
 
 # Refus avec le message de la règle.
 refuse "sans registre d'images (RG-INSTALLATION-001)" "Set image.registry: no public registry is configured yet." \

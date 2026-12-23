@@ -2,7 +2,7 @@ apiVersion: v2
 name: hangar
 description: Hangar, a self-hosted artifact repository manager with no usage limits. Runs the servers and the screens on Kubernetes, connected to your PostgreSQL database and S3 bucket.
 type: application
-# The chart version is the Hangar version (RG-INSTALLATION-001). outils/publication-chart.sh sets both from the release tag.
+# The chart version is the Hangar version. outils/publication-chart.sh sets both from the release tag.
 version: 0.1.0
 appVersion: "0.1.0"
 kubeVersion: ">=1.29.0-0"
@@ -16,5 +16,5 @@ keywords:
   - helm
   - apt
 annotations:
-  # Installation guide: /install/kubernetes on the Hangar site (domain to be decided, D-030, D-034).
+  # Installation guide: /install/kubernetes on the Hangar site (domain to be decided).
   hangar/guide: /install/kubernetes
