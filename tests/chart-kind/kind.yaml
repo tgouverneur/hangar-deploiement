@@ -2,7 +2,7 @@
 # nœuds de travail (répliques réparties). L'Ingress n'est joignable que depuis le poste (127.0.0.1).
 # Ports docker (R-I-28) : la plage des ports de nœud est ouverte à 18000-32767 pour que chaque nodePort soit le port du
 # dépôt (18000-18019). Ils ne sont pas publiés sur le poste (ses ports 18000-18099 sont pris par la pile) : le client de
-# l'essai les joint depuis un nœud, sur le réseau de kind. Deux correctifs : seul celui de la version de kubeadm employée
+# l'essai (démon docker:dind) les joint sur le réseau de kind. Deux correctifs : seul celui de la version de kubeadm employée
 # par kind s'applique (v1beta3 : extraArgs en table ; v1beta4 : en liste).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4

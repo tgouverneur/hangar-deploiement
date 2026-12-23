@@ -21,13 +21,18 @@
 #   6. helm uninstall : plus rien de Hangar, sauf le Secret des clés (gardé) ;
 #   7. réinstallation sur la même base : Secret des clés relu tel quel, Hangar sain, setup toujours fini, compte nommé.
 # Ports docker (R-I-28, étape 3) : docker.enabled en NodePort avec le certificat d'essai ; chaque nodePort est le port ;
-# dépôt docker hosted créé par l'API ; envoi puis tirage d'une image en HTTPS sur hangar.example.org:<port montré par
-# Hangar>, depuis un nœud (client containerd « ctr », identifiants du compte du setup) ; sans certificat, les notes
-# avertissent. Clé de chiffrement créée par le chart marquée « createdBy: installation » (R-I-35, côté kind).
+# dépôt docker hosted créé par l'API ; docker login, docker push puis docker pull en HTTPS sur hangar.example.org:<port
+# montré par Hangar>, joint sur le port de nœud, par un vrai client Docker (démon docker:dind sur le réseau de kind, le
+# certificat du Secret approuvé dans /etc/docker/certs.d, identifiants du compte du setup) ; refus sans l'autorité
+# (x509) et avec un mauvais mot de passe ; sans certificat, les notes avertissent. Réinstallation (étape 7) avec les
+# valeurs par défaut des ports docker : aucun Service ni port docker, le port de nœud ne répond pas.
+# Clé de chiffrement créée par le chart marquée « createdBy: installation » (R-I-35, côté kind).
 # Code 0 : tout est vert ; 1 : un contrôle en défaut (nommé).
 . "$(dirname "$0")/lib.sh"
 
 IMG_BACKEND="hangar-backend:local"; IMG_FRONTEND="hangar-frontend:local"
+# Client docker de R-I-28 : démon Docker dans un conteneur (version de Docker du poste, empreinte figée), sur le réseau de kind.
+IMG_CLIENT_DOCKER="docker:29.10.2-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c"
 while (($#)); do
   case "$1" in
     --backend) IMG_BACKEND="$2"; shift ;;
@@ -42,13 +47,13 @@ MANIFESTE_INGRESS="$HANGAR_RACINE/.outils/telechargements/ingress-nginx-kind-v1.
 EMPREINTE_INGRESS="cb84b0ea747c9149cce08aef4e95b1e55f183f07299f40e7009043e960a0133f"
 [[ -f "$MANIFESTE_INGRESS" ]] && [[ "$(sha256sum "$MANIFESTE_INGRESS" | cut -d' ' -f1)" == "$EMPREINTE_INGRESS" ]] \
   || echec "manifeste ingress-nginx absent ou modifié : $MANIFESTE_INGRESS"
-for i in "$IMG_BACKEND" "$IMG_FRONTEND" postgres:17.5 bitnamilegacy/minio:2025.4.22 "$IMG_NGINX"; do
+for i in "$IMG_BACKEND" "$IMG_FRONTEND" postgres:17.5 bitnamilegacy/minio:2025.4.22 "$IMG_NGINX" "$IMG_CLIENT_DOCKER"; do
   docker image inspect "$i" >/dev/null 2>&1 || echec "image $i absente du poste"
 done
 
 CHART="$DEPLOIEMENT/chart/hangar"
 ESSAI="$DEPLOIEMENT/tests/chart-kind"
-CLUSTER="hangar-essai-chart"; NS="hangar"; REL="hangar"
+CLUSTER="hangar-essai-chart"; NS="hangar"; REL="hangar"; CLIENT="hangar-essai-chart-client-docker"
 VERSION="$(sed -nE 's/^appVersion: "?([^"]+)"?$/\1/p' "$CHART/Chart.yaml")"
 travail="$(mktemp -d)"
 export KUBECONFIG="$travail/kubeconfig"
@@ -57,6 +62,7 @@ helm() { "$BIN/helm" "$@"; }
 kubectl() { "$BIN/kubectl" "$@"; }
 nettoyer() {
   [[ -n "${sondeur:-}" ]] && kill "$sondeur" 2>/dev/null
+  docker rm -f -v "$CLIENT" >/dev/null 2>&1 || true
   kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
   local t
   for t in "$VERSION" "$VERSION-essai2"; do
@@ -79,6 +85,12 @@ kind get clusters 2>/dev/null | grep -qx "$CLUSTER" && kind delete cluster --nam
 kind create cluster --name "$CLUSTER" --config "$ESSAI/kind.yaml" --image kindest/node:v1.33.1 --wait 180s >/dev/null 2>&1 \
   || echec "création du cluster kind"
 ok "cluster kind $CLUSTER (3 nœuds, Kubernetes 1.33.1) ($(duree))"
+# Client docker (R-I-28) : hangar.example.org désigne le nœud de contrôle, joint sur ses ports de nœud.
+ip_cp="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CLUSTER-control-plane")"
+docker rm -f -v "$CLIENT" >/dev/null 2>&1 || true
+docker run -d --privileged --name "$CLIENT" --network kind --add-host "hangar.example.org:$ip_cp" -e DOCKER_TLS_CERTDIR= \
+  "$IMG_CLIENT_DOCKER" >/dev/null || echec "client docker de l'essai pas lancé"
+client() { docker exec -i "$CLIENT" "$@"; }
 kubectl apply -f "$MANIFESTE_INGRESS" >/dev/null
 docker tag "$IMG_BACKEND" "essai.local/hangar/hangar-backend:$VERSION"
 docker tag "$IMG_FRONTEND" "essai.local/hangar/hangar-frontend:$VERSION"
@@ -224,32 +236,45 @@ port_docker="$(curl -sS -b "$pot" --cacert "$travail/tls.crt" --resolve hangar.e
   "$URL/api/v1/repositories" | python3 -I -c 'import json,sys; print((json.load(sys.stdin).get("docker") or {}).get("port") or "")' 2>/dev/null)"
 if [[ "$port_docker" =~ ^180[01][0-9]$ ]]; then
   ok "dépôt docker hosted créé ; port montré par Hangar : $port_docker (plage du chart 18000-18019)"
-  # Client : containerd d'un nœud de travail ; hangar.example.org désigne le nœud de contrôle, joint sur son port de nœud.
+  # /v2/ joint depuis un nœud de travail (curl) : HTTPS avec le certificat du Secret, refus en clair.
   NOEUD="$CLUSTER-worker"
-  ip_cp="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CLUSTER-control-plane")"
   docker exec "$NOEUD" sh -c "echo '$ip_cp hangar.example.org' >> /etc/hosts"
-  # /tmp des nœuds kind est un tmpfs, que « docker cp » ne voit pas (le fichier irait sous le tmpfs : curl code 77) :
-  # le certificat passe par l'entrée standard, hors de /tmp.
+  # /tmp des nœuds kind est un tmpfs, que « docker cp » ne voit pas : le certificat passe par l'entrée standard.
   docker exec -i "$NOEUD" sh -c 'cat > /etc/essai-docker-ca.crt' < "$travail/tls.crt"
-  CIBLE="hangar.example.org:$port_docker/demo/app:1.0"
   code_v2="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert /etc/essai-docker-ca.crt \
     "https://hangar.example.org:$port_docker/v2/" 2>/dev/null || true)"
   controle "https://hangar.example.org:$port_docker/v2/ par le port de nœud, certificat du Secret approuvé : $code_v2 (200 ou 401)" \
     bash -c "[[ '$code_v2' =~ ^(200|401)$ ]]"
   code_clair="$(docker exec "$NOEUD" curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://hangar.example.org:$port_docker/v2/" 2>/dev/null || true)"
   controle "le même port en HTTP clair : refusé par le relais TLS ($code_clair)" bash -c "[[ ! '$code_clair' =~ ^(200|401)$ ]]"
-  ctr_() { docker exec "$NOEUD" ctr -n k8s.io "$@"; }
-  pousse_tire() {
-    # ctr 2.x : --tlscacert et --user exigent --local (client sans le service de transfert de containerd).
-    ctr_ images tag --force "essai.local/hangar/hangar-frontend:$VERSION" "$CIBLE" >"$travail/push.txt" 2>&1 \
-      && ctr_ images push --local --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" >"$travail/push.txt" 2>&1 \
-      && ctr_ images rm "$CIBLE" >/dev/null \
-      && docker exec "$NOEUD" ctr -n essai-docker images pull --local --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" \
-           >"$travail/pull.txt" 2>&1 \
-      && docker exec "$NOEUD" ctr -n essai-docker images ls -q | grep -qxF "$CIBLE"
-  }
-  if pousse_tire; then ok "image envoyée puis tirée en HTTPS sur $CIBLE (port de nœud = port montré par Hangar)"
-  else erreur "envoi ou tirage sur $CIBLE : $(tail -2 "$travail/push.txt" "$travail/pull.txt" 2>/dev/null | tr '\n' ' ' | cut -c1-300)"; r=1; fi
+  # Client : démon Docker sur le réseau de kind (lancé à l'étape 1) ; le mot de passe passe par l'entrée standard.
+  attendre 120 client docker info || echec "démon du client docker pas prêt"
+  # Image d'essai faite dans le client (une couche, un fichier inventé) : rien n'est tiré d'un registre public.
+  IMG_ESSAI="essai.local/demo-app:1.0"
+  client sh -c "printf 'essai R-I-28 %s\n' \"\$(date +%s)\" > /tmp/essai.txt && tar -C /tmp -c essai.txt | docker import - '$IMG_ESSAI'" >/dev/null \
+    || echec "image d'essai pas créée dans le client docker"
+  REG="hangar.example.org:$port_docker"; CIBLE="$REG/demo/app:1.0"
+  login() { printf '%s' "$2" | client docker login "$REG" -u "$1" --password-stdin >"$travail/login.txt" 2>&1; }
+  # Refus sans l'autorité du certificat : la connexion est bien en HTTPS, vérifiée (pas de repli en clair).
+  if login "$UTIL" "$MDP"; then erreur "docker login accepté sans approuver le certificat du Secret"; r=1
+  else controle "docker login sans l'autorité approuvée : refusé (« $(grep -o 'x509: [^"]*' "$travail/login.txt" | head -1 | cut -c1-60) »)" \
+    grep -q 'x509' "$travail/login.txt"; fi
+  client sh -c "mkdir -p '/etc/docker/certs.d/$REG' && cat > '/etc/docker/certs.d/$REG/ca.crt'" < "$travail/tls.crt"
+  if login "$UTIL" "faux-$(alea)"; then erreur "docker login accepté avec un mauvais mot de passe"; r=1
+  else controle "docker login avec un mauvais mot de passe : refusé" grep -qiE 'unauthorized|401' "$travail/login.txt"; fi
+  login "$UTIL" "$MDP" || true
+  controle "docker login $REG (certificat du Secret approuvé, compte du setup) : « $(tail -1 "$travail/login.txt") »" \
+    grep -q "Login Succeeded" "$travail/login.txt"
+  id_image="$(client docker image inspect -f '{{.Id}}' "$IMG_ESSAI")"
+  if client docker tag "$IMG_ESSAI" "$CIBLE" && client docker push "$CIBLE" >"$travail/push.txt" 2>&1; then
+    ok "docker push $CIBLE : $(grep -o 'digest: sha256:[0-9a-f]\{12\}' "$travail/push.txt" | head -1)"
+  else erreur "docker push $CIBLE : $(tail -2 "$travail/push.txt" | tr '\n' ' ' | cut -c1-300)"; r=1; fi
+  client docker rmi "$CIBLE" "$IMG_ESSAI" >/dev/null 2>&1
+  controle "image retirée du client avant le tirage" bash -c '! docker exec "$1" docker image inspect "$2" >/dev/null 2>&1' _ "$CLIENT" "$CIBLE"
+  if client docker pull "$CIBLE" >"$travail/pull.txt" 2>&1; then
+    controle "docker pull $CIBLE : même image que celle envoyée" test "$(client docker image inspect -f '{{.Id}}' "$CIBLE")" = "$id_image"
+  else erreur "docker pull $CIBLE : $(tail -2 "$travail/pull.txt" | tr '\n' ' ' | cut -c1-300)"; r=1; fi
+  client docker logout "$REG" >/dev/null 2>&1 || true
 else
   erreur "dépôt docker hosted : port « $port_docker » hors de la plage du chart"; r=1
 fi
@@ -317,7 +342,10 @@ controle "plus aucun Deployment ni Service de Hangar" \
 controle "Secret des clés gardé, inchangé" test "$(empreinte_cles 2>/dev/null)" = "$cles_avant"
 
 # 7. Réinstallation sur la même base (R-I-25) : le Secret des clés gardé est relu, pas recréé ; Hangar redémarre.
-if helm install "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" --wait --timeout 15m >/dev/null 2>&1; then
+#    Valeurs de l'essai sans le bloc « docker » : les ports docker gardent leur valeur par défaut (coupés,
+#    RG-INSTALLATION-007).
+awk '/^docker:/{s=1; next} s && /^[^[:space:]#]/{s=0} !s' "$ESSAI/valeurs-essai.yaml" > "$travail/valeurs-sans-docker.yaml"
+if helm install "$REL" "$CHART" -n "$NS" -f "$travail/valeurs-sans-docker.yaml" --wait --timeout 15m >/dev/null 2>&1; then
   ok "réinstallation sur la même base ($(duree))"
 else
   erreur "réinstallation en échec"; r=1
@@ -332,6 +360,17 @@ connexion() { test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --ca
   --resolve hangar.example.org:28443:127.0.0.1 -H 'Content-Type: application/json' \
   --data-binary "{\"username\":\"$UTIL\",\"password\":\"$MDP\"}" "$URL/api/v1/session")" = 200; }
 controle "réinstallation : le compte nommé du setup se connecte" connexion
+# Ports docker par défaut (R-I-28, RG-INSTALLATION-007) : coupés.
+controle "valeurs par défaut : aucun Service $REL-docker" \
+  bash -c '! "$1" -n "$2" get svc "$3-docker" >/dev/null 2>&1' _ "$BIN/kubectl" "$NS" "$REL"
+ports_publies="$(kubectl -n "$NS" get svc -l app.kubernetes.io/instance="$REL" -o jsonpath='{range .items[*].spec.ports[*]}{.port}{"\n"}{end}')"
+controle "valeurs par défaut : aucun port 18000-18099 dans les Services ($(tr '\n' ' ' <<<"$ports_publies"))" \
+  bash -c '! grep -qE "^180[0-9][0-9]$" <<<"$1"' _ "$ports_publies"
+ports_ecrans="$(kubectl -n "$NS" get deploy hangar-frontend -o jsonpath='{range .spec.template.spec.containers[*].ports[*]}{.containerPort}{"\n"}{end}')"
+controle "valeurs par défaut : aucun port docker dans les pods des écrans ($(tr '\n' ' ' <<<"$ports_ecrans"))" \
+  bash -c '! grep -qE "^180[0-9][0-9]$" <<<"$1"' _ "$ports_ecrans"
+controle "valeurs par défaut : hangar.example.org:18000 ne répond pas (client docker de l'essai)" \
+  bash -c '! docker exec "$1" nc -z -w 3 hangar.example.org 18000' _ "$CLIENT"
 helm uninstall "$REL" -n "$NS" --wait --timeout 5m >/dev/null 2>&1 || true
 
 info "durée totale : $(duree)"
