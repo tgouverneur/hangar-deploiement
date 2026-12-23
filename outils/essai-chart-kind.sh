@@ -170,6 +170,9 @@ if HANGAR_SETUP_TOKEN="$JETON" HANGAR_ESSAI_UTILISATEUR="$UTIL" HANGAR_ESSAI_MOT
   ok "assistant de setup mené de bout en bout sur Kubernetes ($(duree))"
 else
   erreur "assistant de setup sur Kubernetes"; r=1
+  # Diagnostic : erreurs du journal des serveurs, sans la ligne du jeton.
+  kubectl -n "$NS" logs -l app.kubernetes.io/component=backend --tail=-1 --prefix 2>/dev/null | grep -vi "setup token" \
+    | grep -E "ERROR|Exception|Caused by" | tail -20 >&2
 fi
 setup_fini() { curl -sS --max-time 10 --cacert "$travail/tls.crt" \
   --resolve hangar.example.org:28443:127.0.0.1 "$URL/api/v1/setup" | grep -q '"required":false'; }

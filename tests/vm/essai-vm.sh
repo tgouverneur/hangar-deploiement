@@ -140,6 +140,8 @@ if HANGAR_SETUP_TOKEN="$JETON" HANGAR_ESSAI_UTILISATEUR="$UTIL" HANGAR_ESSAI_MOT
   ok "assistant de setup mené de bout en bout ($(duree))"
 else
   erreur "assistant de setup"; r=1
+  # Diagnostic : erreurs du journal du serveur, sans la ligne du jeton.
+  dans docker logs hangar-backend-1 2>&1 | grep -vi "setup token" | grep -E "ERROR|Exception|Caused by" | tail -20 >&2
 fi
 servi() { [[ "$(empreinte_servie)" == "$attendue" ]]; }
 attendre 10 servi
