@@ -39,6 +39,9 @@ site = SORTIE / "site"
 for f in ("install.sh", "install.sh.sha256", "releases/versions.json", f"releases/{n}/install.sh", "install-hangar.md", "llms.txt", "index.html"):
     controle((site / f).is_file(), f"site construit : /{f}")
 controle(json.load(open(site / "releases/versions.json")) == versions, "site : /releases/versions.json = fichier des versions")
+guide = (site / "install-hangar.md").read_text() if (site / "install-hangar.md").is_file() else ""
+controle(f"This guide describes Hangar {n}." in guide and f"--version {n} " in guide,
+         f"site : /install-hangar.md nomme la version publiée {n} (texte et helm install --version)")
 r = subprocess.run(["bash", "outils/publication-locale.sh", n], cwd=DEPLOIEMENT, capture_output=True, text=True)
 controle(r.returncode != 0 and "déjà" in (r.stdout + r.stderr), f"relancé pour {n} : refusé (code {r.returncode})")
 r = subprocess.run(["bash", "outils/publication-chart.sh", n, "--registre", "oci://registry.example.org/hangar/charts",

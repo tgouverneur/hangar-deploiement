@@ -42,7 +42,8 @@ if [[ -f "$SITE/package.json" ]]; then
   mkdir -p "$travail/pub"
   cp "$PUB/install.sh" "$PUB/install.sh.sha256" "$travail/pub/"
   cp "$VERSIONS" "$travail/pub/versions.json"
-  env_site=(-e HANGAR_SITE_STRICT=1 -e HANGAR_DEPLOIEMENT_DIR=/sources/hangar-deploiement
+  # HANGAR_VERSION : les guides nomment la version publiée (chart, images), pas l'appVersion du chart du dépôt.
+  env_site=(-e "HANGAR_VERSION=$version" -e HANGAR_SITE_STRICT=1 -e HANGAR_DEPLOIEMENT_DIR=/sources/hangar-deploiement
             -e HANGAR_FRONTEND_DIR=/sources/hangar-frontend -e HANGAR_PUBLICATION_DIR=/pub)
   [[ -n "$ADRESSE_SITE" ]] && env_site+=(-e "HANGAR_SITE_URL=$ADRESSE_SITE")
   info "construction de hangar-site ($(git -C "$SITE" rev-parse --short HEAD)) dans $IMG_NODE${ADRESSE_SITE:+, adresse $ADRESSE_SITE}"
