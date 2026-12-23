@@ -223,7 +223,9 @@ if helm rollback "$REL" 2 -n "$NS" --wait --timeout 10m >/dev/null 2>&1; then ok
 else erreur "helm rollback en échec"; r=1; fi
 sleep 3; kill "$sondeur"; wait "$sondeur" 2>/dev/null || true; sondeur=""
 bilan_sonde "pendant helm rollback"
-controle "après le retour arrière : 2 serveurs prêts" test "$(pret hangar-backend)" = 2
+deux_prets() { test "$(pret hangar-backend)" = 2; }
+attendre 180 deux_prets || true
+controle "après le retour arrière : serveurs prêts : $(pret hangar-backend) (2 attendus)" deux_prets
 test_chart() { helm test "$REL" -n "$NS" >/dev/null 2>&1; }
 controle "après le retour arrière : helm test" test_chart
 
