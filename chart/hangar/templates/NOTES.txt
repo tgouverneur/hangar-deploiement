@@ -19,7 +19,7 @@ Hangar {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in namespac
    kubectl logs -n {{ $ns }} -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=backend --tail=-1 | grep -i "setup token"
 
 3. Check that Hangar is healthy
-   helm test {{ .Release.Name }} -n {{ $ns }}
+   helm test {{ .Release.Name }} -n {{ $ns }} --hide-notes    (ends with "Phase: Succeeded")
 {{- if .Values.ingress.enabled }}
    curl -s -o /dev/null -w '%{http_code}\n' {{ ternary "https" "http" (eq (include "hangar.https" .) "true") }}://{{ .Values.ingress.host }}/api/v1/setup    (200 expected)
 {{- end }}

@@ -131,7 +131,7 @@ controle "budgets d'interruption : serveurs minAvailable $(pdb_min hangar-backen
   test "$(pdb_min hangar-backend)$(pdb_min hangar-frontend)" = 11
 controle "notes : adresse HTTPS" grep -q "https://hangar.example.org/" "$travail/install.txt"
 controle "notes : commande du jeton de setup" grep -q 'grep -i "setup token"' "$travail/install.txt"
-controle "notes : helm test" grep -q "helm test $REL -n $NS" "$travail/install.txt"
+controle "notes : helm test" grep -q "helm test $REL -n $NS --hide-notes" "$travail/install.txt"
 ecrans_200() { test "$("${CURL[@]}" "$URL/")" = 200; }
 attendre 120 ecrans_200 || true
 controle "écrans par l'Ingress en HTTPS : 200" test "$("${CURL[@]}" "$URL/")" = 200
@@ -140,7 +140,7 @@ controle "serveur par l'Ingress (/api/v1/status) : $code_sante" test "$code_sant
 code_setup="$("${CURL[@]}" "$URL/api/v1/setup")"
 controle "état du setup par l'Ingress (/api/v1/setup) : $code_setup" test "$code_setup" = 200
 # Sans --logs : le pod de test réussi est supprimé aussitôt (hook-delete-policy), ses journaux avec.
-code_test=0; helm test "$REL" -n "$NS" > "$travail/test.txt" 2>&1 || code_test=$?
+code_test=0; helm test "$REL" -n "$NS" --hide-notes > "$travail/test.txt" 2>&1 || code_test=$?
 controle "helm test (accueil et santé UP) : code $code_test, $(grep -o 'Phase: *[A-Za-z]*' "$travail/test.txt" | tr -s ' ')" \
   test "$code_test" -eq 0
 journaux="$(kubectl -n "$NS" logs -l app.kubernetes.io/component=backend --tail=-1 --prefix 2>/dev/null)"

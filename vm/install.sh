@@ -160,6 +160,7 @@ is_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 is_port() { [[ $1 =~ ^[0-9]+$ ]] && (( $1 >= 1 && $1 <= 65535 )); }
 
 need_root() { [[ $(id -u) -eq 0 ]] || die 1 "Run this installer as root (sudo)."; }
+am_root() { [[ $(id -u) -eq 0 ]]; }
 
 lock() {
   mkdir -p "$(dirname "$LOCK_FILE")"
@@ -807,8 +808,9 @@ EOF
 maintenance_on() { render_maintenance "$1" "$2"; : > "$PROXY_DIR/state/maintenance"; }
 maintenance_off() { rm -f "$PROXY_DIR/state/maintenance"; }
 
-# Attente de hangar.service au démarrage de la machine : 30 min au moins, et jamais moins que --timeout.
-unit_wait() { echo $(( HEALTH_TIMEOUT > 1800 ? HEALTH_TIMEOUT : 1800 )); }
+# hangar.service démarre les conteneurs (docker compose up -d) sans attendre qu'ils soient sains : un premier démarrage
+# lent (machine émulée : 40 min) ne met plus le service en échec alors que Hangar finit par démarrer (essai de l’installation par un assistant).
+# La santé se lit par « install.sh status » (Health: OK / STARTING / NOT OK) et par les contrôles de santé des conteneurs.
 
 render_units() {
   cat > /etc/systemd/system/hangar.service <<EOF
@@ -823,9 +825,9 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=-$OPT/bin/install.sh recover
-ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d --wait --wait-timeout $(unit_wait)
+ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d
 ExecStop=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml down
-TimeoutStartSec=$(( $(unit_wait) + 60 ))
+TimeoutStartSec=900
 TimeoutStopSec=180
 
 [Install]
@@ -1087,7 +1089,7 @@ do_install() {
   render_units
   systemctl enable hangar.service hangar-update.path >> "$LOG_FILE" 2>&1
 
-  step "Starting Hangar (up to $HEALTH_TIMEOUT s; the first start can take several minutes)"
+  step "Starting Hangar (up to $HEALTH_TIMEOUT s; the first start can take several minutes. Follow it: sudo docker compose -p $PROJECT logs -f backend)"
   compose up -d >> "$LOG_FILE" 2>&1 || die 1 "Hangar is installed but could not be started. See the server log: sudo docker compose -p $PROJECT logs backend"
   systemctl start hangar.service >> "$LOG_FILE" 2>&1 &
   systemctl start hangar-update.path >> "$LOG_FILE" 2>&1
@@ -1096,7 +1098,7 @@ do_install() {
     # Hangar est posé et continue de démarrer (service systemd) : ce n'est ni un refus ni un retour en arrière.
     printf '%s\n' \
       "Hangar $REL_VERSION is installed but was not healthy after $HEALTH_TIMEOUT s; it keeps starting in the background." \
-      "Wait a few minutes, then check:  sudo $OPT/bin/install.sh status" \
+      "Wait a few minutes, then check:  sudo $OPT/bin/install.sh status    Follow it:  sudo docker compose -p $PROJECT logs -f backend" \
       "When it says Health: OK, open $url and get the setup token with:  sudo $OPT/bin/install.sh token" \
       "Server log: sudo docker compose -p $PROJECT logs backend    Installer log: $LOG_FILE" >&2
     log "Not healthy after $HEALTH_TIMEOUT s: installed, still starting (exit 5)"
@@ -1331,22 +1333,51 @@ do_backup() {
   done_ok
 }
 
+# État de santé : OK (les quatre services sains et l'adresse répond), STARTING (rien en échec, au moins un service encore
+# « starting » : premier démarrage, machine lente), NOT OK (un service arrêté, absent ou « unhealthy »).
+health_state() {
+  if healthy; then echo OK; return; fi
+  local states s line
+  states=$(compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null) || { echo "NOT OK"; return; }
+  for s in postgres backend frontend proxy; do
+    line=$(grep -E "^$s " <<< "$states") || { echo "NOT OK"; return; }
+    grep -Eq "^$s running (healthy|starting)?$" <<< "$line" || { echo "NOT OK"; return; }
+  done
+  echo STARTING
+}
+
 do_status() {
   load_conf || { say "Hangar is not installed."; exit 1; }
   apply_options
   local a; a=$(installed_version) || { say "Hangar is not installed (data kept in $DATA_DIR)."; exit 1; }
+  local health svc boot
+  health=$(health_state)
+  svc=$(systemctl is-active hangar.service 2>/dev/null || true)
+  boot=$(systemctl is-enabled hangar.service 2>/dev/null || true)
+  # Un service resté en échec alors que Hangar tourne (démarrage plus long que l'attente d'une version précédente) :
+  # l'état est recalculé, le service relancé (docker compose up -d ne change rien aux conteneurs qui tournent).
+  if [[ $svc == failed && $health != "NOT OK" ]] && am_root; then
+    systemctl reset-failed hangar.service >/dev/null 2>&1 || true
+    systemctl start hangar.service >/dev/null 2>&1 || true
+    svc=$(systemctl is-active hangar.service 2>/dev/null || true)
+    log "status: hangar.service was failed while Hangar was running; started again ($svc)."
+  fi
   echo "Hangar $a"
   echo "Address: https://$HOSTNAME_$([[ $HTTPS_PORT == 443 ]] || echo ":$HTTPS_PORT")/"
-  echo "Service: $(systemctl is-active hangar.service 2>/dev/null || true), $(systemctl is-enabled hangar.service 2>/dev/null || true) at boot"
+  echo "Service: ${svc:-unknown}, ${boot:-unknown} at boot"
   printf '%-10s %-10s %s\n' SERVICE STATE HEALTH
-  compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | while read -r s st h; do printf '%-10s %-10s %s\n' "$s" "$st" "${h:--}"; done
+  compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | while read -r s st h; do printf '%-10s %-10s %s\n' "$s" "$st" "${h:--}"; done
   [[ -f $PROXY_DIR/state/maintenance ]] && echo "An update is running (maintenance page shown)."
-  if healthy; then
-    echo "Health: OK"
-    if [[ $(setup_state) == required ]]; then echo "Setup: not finished. Open the address above; setup token: sudo $OPT/bin/install.sh token"; fi
-    exit 0
-  fi
-  echo "Health: NOT OK (still starting? wait, then run status again; server log: sudo docker compose -p $PROJECT logs backend)"
+  case $health in
+    OK)
+      echo "Health: OK"
+      if [[ $(setup_state) == required ]]; then echo "Setup: not finished. Open the address above; setup token: sudo $OPT/bin/install.sh token"; fi
+      exit 0 ;;
+    STARTING)
+      echo "Health: STARTING (Hangar is still starting; run status again in a few minutes. Follow it: sudo docker compose -p $PROJECT logs -f backend)"
+      exit 1 ;;
+  esac
+  echo "Health: NOT OK (a service is stopped or unhealthy; server log: sudo docker compose -p $PROJECT logs backend)"
   exit 1
 }
 
