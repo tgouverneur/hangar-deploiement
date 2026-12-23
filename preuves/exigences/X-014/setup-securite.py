@@ -422,7 +422,7 @@ def passe_ecran(inst):
     os.chmod(rapport, 0o777)
     script = ('set -e; [ -d node_modules/@playwright/test ] || npm ci --no-audit --no-fund >&2; '
               'PLAYWRIGHT_JSON_OUTPUT_NAME=/r/x014.json npx playwright test --config exigences/X-014/playwright.config.ts '
-              '--workers=1 --reporter=line,json')
+              '--workers=1 --reporter=line,json exigences/X-014/assistant-securite.ecran.ts')
     r = subprocess.run(['docker', 'run', '--rm', '--network', 'host', '-u', f'{os.getuid()}:{os.getgid()}', '-e', 'HOME=/tmp',
                         '--env-file', fichier, '-v', f'{PREUVES}:/p', '-v', f'{rapport}:/r', '-w', '/p', IMG_PLAYWRIGHT,
                         'sh', '-c', script])
@@ -470,6 +470,8 @@ def hote(_base, mdp, projet):
     return 1 if ko else 0
 
 
-if len(sys.argv) < 4:
-    sys.exit('usage : setup-securite.py <base> <mot de passe admin> <projet> [api|ecran]…')
-sys.exit(hote(*sys.argv[1:4]))
+if __name__ == '__main__':
+    # Importable (exigences/X-014/setup-aide.py reprend Installation, avant_setup et Client) : rien n'est lancé à l'import.
+    if len(sys.argv) < 4:
+        sys.exit('usage : setup-securite.py <base> <mot de passe admin> <projet> [api|ecran]…')
+    sys.exit(hote(*sys.argv[1:4]))
