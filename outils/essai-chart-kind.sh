@@ -240,10 +240,11 @@ if [[ "$port_docker" =~ ^180[01][0-9]$ ]]; then
   controle "le même port en HTTP clair : refusé par le relais TLS ($code_clair)" bash -c "[[ ! '$code_clair' =~ ^(200|401)$ ]]"
   ctr_() { docker exec "$NOEUD" ctr -n k8s.io "$@"; }
   pousse_tire() {
-    ctr_ images tag --force "essai.local/hangar/hangar-frontend:$VERSION" "$CIBLE" >/dev/null \
-      && ctr_ images push --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" >"$travail/push.txt" 2>&1 \
+    # ctr 2.x : --tlscacert et --user exigent --local (client sans le service de transfert de containerd).
+    ctr_ images tag --force "essai.local/hangar/hangar-frontend:$VERSION" "$CIBLE" >"$travail/push.txt" 2>&1 \
+      && ctr_ images push --local --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" >"$travail/push.txt" 2>&1 \
       && ctr_ images rm "$CIBLE" >/dev/null \
-      && docker exec "$NOEUD" ctr -n essai-docker images pull --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" \
+      && docker exec "$NOEUD" ctr -n essai-docker images pull --local --tlscacert /etc/essai-docker-ca.crt --user "$UTIL:$MDP" "$CIBLE" \
            >"$travail/pull.txt" 2>&1 \
       && docker exec "$NOEUD" ctr -n essai-docker images ls -q | grep -qxF "$CIBLE"
   }
@@ -303,7 +304,8 @@ else erreur "helm rollback en échec"; r=1; fi
 sleep 3; kill "$sondeur"; wait "$sondeur" 2>/dev/null || true; sondeur=""
 bilan_sonde "pendant helm rollback"
 deux_prets() { test "$(pret hangar-backend)" = 2; }
-attendre 180 deux_prets || true
+# Poste chargé : une réplique de serveur peut mettre plusieurs minutes à démarrer (attente seulement, contrôle inchangé).
+attendre 600 deux_prets || true
 controle "après le retour arrière : serveurs prêts : $(pret hangar-backend) (2 attendus)" deux_prets
 test_chart() { helm test "$REL" -n "$NS" >/dev/null 2>&1; }
 controle "après le retour arrière : helm test" test_chart
@@ -323,6 +325,8 @@ fi
 controle "réinstallation : Secret des clés relu, inchangé" test "$(empreinte_cles)" = "$cles_avant"
 controle "réinstallation : 2 serveurs prêts" test "$(pret hangar-backend)" = 2
 controle "réinstallation : helm test" test_chart
+# L'Ingress suit les nouveaux pods après « helm install --wait » : attente seulement, le contrôle reste strict.
+attendre 120 setup_fini || true
 controle "réinstallation : setup toujours fini (l'assistant ne revient pas)" setup_fini
 connexion() { test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert "$travail/tls.crt" \
   --resolve hangar.example.org:28443:127.0.0.1 -H 'Content-Type: application/json' \
