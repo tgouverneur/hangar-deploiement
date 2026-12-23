@@ -1,5 +1,5 @@
 {{- /*
-RG-INSTALLATION-004: the file blob store is a volume shared by every server replica (X-007, X-002). Created by the chart
+The file blob store is a volume shared by every server replica. Created by the chart
 unless an existing claim is given; kept by "helm uninstall" (it holds the component files).
 */ -}}
 {{- if and (eq .Values.storage.type "file") (not .Values.storage.file.existingClaim) }}

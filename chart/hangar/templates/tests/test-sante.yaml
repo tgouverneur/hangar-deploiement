@@ -1,5 +1,5 @@
 {{- /*
-RG-INSTALLATION-010: "helm test" asks the screens' Service for the home page, then the servers' Service for the health
+"helm test" asks the screens' Service for the home page, then the servers' Service for the health
 check (state UP). It passes once every replica is ready, setup finished or not.
 */ -}}
 apiVersion: v1

@@ -48,7 +48,24 @@ EOF
 resolve() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; VERSIONS_JSON="$2"; shift 2; resolve_release "$@"' _ "$I" "$T/versions.json" "$@"; }
 attendu "dernière version stable choisie (préversion et canal beta ignorés)" 0 "^VERSION=1\.2\.0" -- resolve "" "" ""
 attendu "images tirées par empreinte" 0 "IMG_BACKEND=reg\.example\.org/hangar/hangar-backend@$(dg 6)" -- resolve "" "" ""
-attendu "registre remplacé (--registry)" 0 "IMG_FRONTEND=10\.0\.2\.2:5000/hangar/hangar-frontend@" -- resolve "" "1.1.0" "10.0.2.2:5000"
+attendu "registre remplacé (--registry <hôte>/<chemin>, comme image.registry du chart)" 0 \
+  "IMG_FRONTEND=10\.0\.2\.2:5000/hangar/hangar-frontend@" -- resolve "" "1.1.0" "10.0.2.2:5000/hangar"
+attendu "--registry : le chemin n'est jamais doublé" 0 "IMG_POSTGRES=mirror\.example\.org/a/b/postgres@" -- resolve "" "1.1.0" "mirror.example.org/a/b"
+# Options : --registry et --timeout contrôlés avant toute action (essai X-013).
+opts() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; shift; LOG_DIR=/nonexistent LOG_FILE=/nonexistent/x; parse_args install "$@"; apply_options; echo "REG=$REGISTRY_ T=$HEALTH_TIMEOUT"' _ "$I" "$@"; }
+attendu "--timeout absent : 1800 s" 0 "T=1800$" -- opts
+attendu "--timeout 2400 retenu" 0 "T=2400$" -- opts --timeout 2400
+attendu "--timeout invalide refusé, code 2" 2 "^Failed: --timeout: use a number of seconds between 60 and 86400\.$" -- opts --timeout 10
+attendu "--registry avec https:// refusé, code 2" 2 "^Failed: --registry: use <host\[:port\]>/<path>" -- opts --registry https://reg.example.org/hangar
+attendu "--registry sans chemin refusé, code 2" 2 "^Failed: --registry: use" -- opts --registry reg.example.org:5000
+attendu "--registry hôte/chemin retenu" 0 "REG=reg\.example\.org:5000/hangar T=" -- opts --registry reg.example.org:5000/hangar/
+# Échec d'une image : la référence fautive et la réponse de Docker à l'écran ; ce qui reste dit exactement (essai X-013).
+mkdir -p "$T/bin"; printf '#!/bin/sh\necho "Error response from daemon: Get \\"https://reg.example.org/v2/\\": dial tcp: lookup reg.example.org: no such host" >&2\nexit 1\n' > "$T/bin/docker"; chmod +x "$T/bin/docker"
+tirer() { PATH="$T/bin:$PATH" HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; LOG_FILE=/dev/null; REL_IMG_BACKEND=reg.example.org/hangar/hangar-backend@sha256:abc REL_IMG_FRONTEND=x REL_IMG_POSTGRES=x REL_IMG_PROXY=x; DOCKER_INSTALLED="$2"; pull_images || { echo "$(pull_failure 1.1.0) $(nothing_installed)"; exit 1; }' _ "$I" "$@"; }
+attendu "image refusée : référence et réponse de Docker affichées" 1 "^Cannot download the image reg\.example\.org/hangar/hangar-backend@sha256:abc of Hangar 1\.1\.0: Error response from daemon: .*no such host\. .*--registry" -- tirer ""
+attendu "rien posé : « Nothing was installed. »" 1 "Nothing was installed\.$" -- tirer ""
+attendu "Docker posé : « Docker 28.0.1 was installed and is kept; Hangar was not installed. »" 1 "Docker 28\.0\.1 was installed and is kept; Hangar was not installed\.$" -- tirer 28.0.1
+attendu "action token connue (aide)" 0 "token +Show the setup token again" -- bash "$I" help
 attendu "version majeure de PostgreSQL lue" 0 "POSTGRES_MAJOR=18" -- resolve "" "1.2.0" ""
 attendu "saut au-dessus de minimumFrom refusé (RG-INSTALLATION-025)" 1 "^Update to 1\.1\.0 first\.$" -- resolve "1.0.0" "1.2.0" ""
 attendu "mise à jour vers la même version refusée" 1 "^Hangar 1\.1\.0 is already installed\.$" -- resolve "1.1.0" "1.1.0" ""

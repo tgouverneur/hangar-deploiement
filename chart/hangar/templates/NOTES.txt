@@ -15,11 +15,14 @@ Hangar {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in namespac
 
 2. Finish the setup first
    Until the setup is finished, Hangar only serves the setup assistant. It asks for the setup token, which the servers
-   write in their logs:
+   write in their logs (one line per server, always the same token):
    kubectl logs -n {{ $ns }} -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=backend --tail=-1 | grep -i "setup token"
 
 3. Check that Hangar is healthy
    helm test {{ .Release.Name }} -n {{ $ns }}
+{{- if .Values.ingress.enabled }}
+   curl -s -o /dev/null -w '%{http_code}\n' {{ ternary "https" "http" (eq (include "hangar.https" .) "true") }}://{{ .Values.ingress.host }}/api/v1/setup    (200 expected)
+{{- end }}
 {{- if .Values.docker.enabled }}
 
 4. Docker repositories

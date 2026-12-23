@@ -3,7 +3,8 @@
 # en OCI (oci://<registre>/charts). Le chart lui-même est livré par le lot Helm (F-INSTALLATION-001 à -011) ; tant qu'il
 # n'est pas dans ce dépôt, l'étape le dit et s'arrête sans erreur (le fichier des versions n'a alors pas d'entrée « chart »).
 #
-#   publication/chart.sh <X.Y.Z> --registre <hôte[:port]> --sortie <dossier>
+#   publication/chart.sh <X.Y.Z> --registre <hôte[:port]> --sortie <dossier> [--registre-public <hôte[:port]>]
+#   (--registre-public : l'adresse du registre vue des clusters, écrite dans chart.json ; comme pour images.sh)
 #
 # Sortie : <dossier>/hangar-<v>.tgz et <dossier>/chart.json {"reference": "oci://<registre>/charts/hangar", "version": "<v>"}.
 # Helm : celui du PATH, sinon <racine>/.outils/bin/helm (version figée du lot Helm). Registre de la boucle locale :
@@ -12,10 +13,11 @@
 
 version="${1:-}"; shift || true
 est_version "$version" || echec "usage : chart.sh <X.Y.Z> --registre r --sortie d [--ca-file f]"
-REGISTRE=""; SORTIE=""; CA=""
+REGISTRE=""; PUBLIC=""; SORTIE=""; CA=""
 while (($#)); do
   case "$1" in
     --registre) REGISTRE="$2"; shift ;;
+    --registre-public) PUBLIC="$2"; shift ;;
     --sortie) SORTIE="$2"; shift ;;
     --ca-file) CA="$2"; shift ;;
     *) echec "option inconnue : $1" ;;
@@ -34,7 +36,7 @@ if [[ -x "$DEPLOIEMENT/outils/publication-chart.sh" ]]; then
   garde_publication "$REGISTRE"
   opts=(); [[ -n "$CA" ]] && opts+=(--ca-file "$CA")
   "$DEPLOIEMENT/outils/publication-chart.sh" "$version" --registre "oci://$REGISTRE/charts" --sortie "$SORTIE" "${opts[@]}"
-  printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "$REGISTRE" "$version" > "$SORTIE/chart.json"
+  printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "${PUBLIC:-$REGISTRE}" "$version" > "$SORTIE/chart.json"
   ok "chart hangar $version (outils/publication-chart.sh)"
   exit 0
 fi
@@ -45,5 +47,5 @@ mkdir -p "$SORTIE"
 "$HELM" package "$CHART" --version "$version" --app-version "$version" --destination "$SORTIE" >/dev/null
 opts=(); [[ -n "$CA" ]] && opts+=(--ca-file "$CA")
 "$HELM" push "$SORTIE/hangar-$version.tgz" "oci://$REGISTRE/charts" "${opts[@]}" >/dev/null
-printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "$REGISTRE" "$version" > "$SORTIE/chart.json"
+printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "${PUBLIC:-$REGISTRE}" "$version" > "$SORTIE/chart.json"
 ok "chart hangar $version poussé dans oci://$REGISTRE/charts"

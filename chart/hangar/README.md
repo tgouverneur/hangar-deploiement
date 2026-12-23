@@ -10,7 +10,8 @@ storage and no ingress controller.
 - An S3 bucket (AWS S3 or any S3-compatible service), or a `ReadWriteMany` storage class.
 - An ingress controller. HTTPS is handled in front of Hangar, by the Ingress certificate (cert-manager, for example):
   Hangar does not manage certificates on Kubernetes.
-- The Hangar images in a registry your cluster can pull from.
+- The Hangar images in a registry your cluster can pull from. `image.registry` is the part of the image address before
+  the image name: for `registry.example.org/hangar/hangar-backend:<version>`, it is `registry.example.org/hangar`.
 
 Create the Secrets first:
 

@@ -26,6 +26,9 @@ done
 est_version "$N" && est_version "$N1" && est_version "$N2" || echec "usage : versions-essai.sh <N> <N+1> <N+2>"
 [[ -f "$SORTIE/$N/images.json" ]] || echec "$N n'a pas été publiée par l'essai local ($SORTIE/$N/images.json)"
 REG="127.0.0.1:5000"
+# Adresse du registre écrite dans le fichier des versions : celle de N (publication-locale.sh --adresse-registre).
+lire_ref() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["backend"]["reference"])' "$1"; }
+PUB="$(lire_ref "$SORTIE/$N/images.json")"; PUB="${PUB%/hangar/hangar-backend:*}"
 
 lire() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]])' "$@"; }
 
@@ -57,7 +60,7 @@ fabriquer() { # <version> <migrations…> [--jamais-sain]
   docker pull -q "$REG/hangar/hangar-frontend@$(lire "$SORTIE/$N/images.json" frontend digest)" >/dev/null
   docker tag "$REG/hangar/hangar-frontend@$(lire "$SORTIE/$N/images.json" frontend digest)" "$fr"
   docker push -q "$fr" >/dev/null
-  python3 -I - "$SORTIE/$N/images.json" "$D/images.json" "$ref" "$dig" "$fr" <<'PY'
+  python3 -I - "$SORTIE/$N/images.json" "$D/images.json" "$PUB${ref#"$REG"}" "$dig" "$PUB${fr#"$REG"}" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 d["backend"] = {"reference": sys.argv[3], "digest": sys.argv[4]}

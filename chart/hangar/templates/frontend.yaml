@@ -1,6 +1,6 @@
 {{- /*
-Hangar screens (RG-INSTALLATION-001, -005): static files, several replicas. When docker.enabled, the pod also runs the
-relay of the docker repository ports (RG-INSTALLATION-007): it terminates TLS with the given certificate and tells the
+Hangar screens: static files, several replicas. When docker.enabled, the pod also runs the
+relay of the docker repository ports: it terminates TLS with the given certificate and tells the
 server which port the client used (X-Hangar-Port-Docker), as the load balancer of the local stack does.
 */ -}}
 {{- $frontend := include "hangar.frontend" . }}

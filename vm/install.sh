@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Hangar installer for a Debian or Ubuntu VM (X-012, X-014, X-017 ; D-030, D-031, D-032, D-035).
+# Hangar installer for a Debian or Ubuntu VM.
 #
 #   curl -fsSL <site>/install.sh | sudo bash -s -- [options]          install (default when read from standard input)
-#   sudo bash install.sh <install|update|rollback|backup|status|uninstall|help> [options]
+#   sudo bash install.sh <install|update|rollback|backup|status|token|uninstall|help> [options]
 #
-# Règles : hangar-analysis, modules/installation/regles.md, RG-INSTALLATION-013 à RG-INSTALLATION-032. Textes affichés en
-# anglais (D-033), commentaires en français comme le reste du dépôt. Aucun secret n'est affiché ni journalisé : le mot de
+# Textes affichés en anglais, commentaires en français comme le reste du dépôt. Aucun secret n'est affiché ni journalisé : le mot de
 # passe de la base reste dans /etc/hangar/hangar.env (0600) ; le jeton de setup est lu dans le journal du serveur et
-# affiché sur le terminal seulement (RG-INSTALLATION-022).
+# affiché sur le terminal seulement.
 #
-# Disposition (RG-INSTALLATION-018) :
+# Disposition :
 #   /opt/hangar/versions/<X.Y.Z>/   compose.yml, images.env, install.sh de cette version (vérifié par sa somme SHA-256)
 #   /opt/hangar/current, previous   liens vers la version en service et la précédente
 #   /opt/hangar/bin/install.sh      lien vers l'installeur de la version en service (appelé par hangar-update.service)
@@ -17,19 +16,20 @@
 #   /etc/hangar/                    install.conf, hangar.env (secrets), keys.json (clés de chiffrement des secrets)
 #   <data-dir>/postgres             données de PostgreSQL
 #   <data-dir>/hangar               dossier de données du serveur (HANGAR_DATA_DIR) : blobs/, tls/ (certificat posé par
-#                                   le serveur, RG-SOCLE-137), update/ (request.json, status.json, RG-INSTALLATION-030)
-#   /var/backups/hangar/            sauvegardes (RG-INSTALLATION-026)
+#                                   le serveur), update/ (request.json, status.json : demandes de mise à jour)
+#   /var/backups/hangar/            sauvegardes
 #   /var/log/hangar/installer.log   journal de l'installeur (sans secret)
 #
-# Codes de sortie : 0 réussi ; 1 refusé ou échoué sans rien changer ; 2 usage ; 3 mise à jour échouée, version
-# précédente rétablie ; 4 retour arrière échoué, Hangar arrêté.
+# Codes de sortie : 0 réussi ; 1 refusé ou échoué (le message dit ce qui a été posé, Docker compris) ; 2 usage ; 3 mise à
+# jour échouée, version précédente rétablie ; 4 retour arrière échoué, Hangar arrêté ; 5 Hangar installé mais pas encore
+# sain dans le délai : il continue de démarrer (status, token).
 
 set -Eeuo pipefail
 umask 022
 
 # Posés par le pipeline de publication (publication/installeur.sh) ; « dev » dans le dépôt.
 HANGAR_INSTALLER_VERSION="dev"
-# Adresse par défaut du fichier des versions : vide tant que le domaine du site n'est pas décidé (D-030, D-034).
+# Adresse par défaut du fichier des versions : vide tant que le domaine du site n'est pas décidé.
 DEFAULT_VERSIONS_URL=""
 
 CONF_DIR=/etc/hangar
@@ -44,8 +44,10 @@ LOG_FILE=$LOG_DIR/installer.log
 LOCK_FILE=/run/hangar-installer.lock
 PROJECT=hangar
 SERVER_UID=10001
-# RG-INSTALLATION-022, -024, -027 : délai du contrôle de santé (300 s). Réglable pour une machine d'essai très lente.
-HEALTH_TIMEOUT="${HANGAR_HEALTH_TIMEOUT:-300}"
+# Délai du contrôle de santé, en secondes : --timeout (gardé dans install.conf), sinon HANGAR_HEALTH_TIMEOUT, sinon 1800 s
+# (une petite machine lente a mis 1 119 s au premier démarrage).
+HEALTH_TIMEOUT_DEFAULT=1800
+HEALTH_TIMEOUT=""
 BACKUPS_KEPT=3
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -57,12 +59,17 @@ say() { printf '%s\n' "$*"; log "$*"; }
 warn() { printf 'Warning: %s\n' "$*" >&2; log "Warning: $*"; }
 step() { STEP_N=$((STEP_N + 1)); say "[$STEP_N] $*"; }
 STEP_N=0
-die() { local code=$1; shift; printf 'Failed: %s\n' "$*" >&2; log "Failed: $*"; exit "$code"; }
+die() {
+  local code=$1; shift
+  printf 'Failed: %s\n' "$*" >&2; log "Failed: $*"
+  if [[ $code != 2 && -s $LOG_FILE && -r $LOG_FILE ]]; then printf 'Installer log: %s\n' "$LOG_FILE" >&2; fi
+  exit "$code"
+}
 done_ok() { say "Done."; exit 0; }
 
 on_error() {
   local code=$? line=$1
-  printf 'Failed: unexpected error (line %s, code %s). See %s\n' "$line" "$code" "$LOG_FILE" >&2
+  printf 'Failed: unexpected error (line %s, code %s). Installer log: %s\n' "$line" "$code" "$LOG_FILE" >&2
   log "Failed: unexpected error (line $line, code $code)"
   exit 1
 }
@@ -79,7 +86,8 @@ Actions:
   update      Update Hangar: backup, update, health check, automatic rollback on failure
   rollback    Go back to the previous version and the backup taken before the last update
   backup      Back up the database and the configuration now
-  status      Show the installed version, the services and the health check
+  status      Show the installed version, the services, the health check and the setup state
+  token       Show the setup token again, as long as the setup is not finished
   uninstall   Remove Hangar (data and configuration are kept unless --purge)
   help        Show this help
 
@@ -91,9 +99,13 @@ Options:
   --data-dir <dir>          Data folder (default: /var/lib/hangar)
   --version <X.Y.Z>         Version to install (default: latest stable version)
   --to <X.Y.Z>              update: version to update to (default: latest stable version)
-  --registry <host[/path]>  Registry to pull the images from (default: the one in the versions file)
+  --registry <host[:port]/path>
+                            Where the images are: <registry>/hangar-backend, <registry>/hangar-frontend,
+                            <registry>/postgres and <registry>/proxy (default: as in the versions file).
+                            Same value as image.registry of the Helm chart, e.g. registry.example.org/hangar
   --versions-url <url>      Address of the versions file
   --proxy <url>             Outgoing HTTP proxy for the installer and for Hangar
+  --timeout <seconds>       How long to wait for Hangar to be healthy (default: 1800; kept for updates)
   --purge                   uninstall: also delete data, configuration and backups
   --force                   install: try on a system that is not supported
   --yes                     Do not ask anything
@@ -105,12 +117,12 @@ EOF
 
 ACTION=""
 OPT_HOSTNAME="" OPT_HTTP="" OPT_HTTPS="" OPT_DOCKER="" OPT_DATA="" OPT_VERSION="" OPT_TO="" OPT_REGISTRY=""
-OPT_VERSIONS_URL="" OPT_PROXY="" OPT_PURGE=0 OPT_FORCE=0 OPT_YES=0 OPT_REQ_BY="" OPT_REQ_ID="" OPT_FROM_REQUEST=0
+OPT_VERSIONS_URL="" OPT_PROXY="" OPT_TIMEOUT="" OPT_PURGE=0 OPT_FORCE=0 OPT_YES=0 OPT_REQ_BY="" OPT_REQ_ID="" OPT_FROM_REQUEST=0
 
 parse_args() {
   while (($#)); do
     case "$1" in
-      install|update|rollback|backup|status|uninstall|help|render|recover)
+      install|update|rollback|backup|status|token|uninstall|help|render|recover)
         [[ -z $ACTION ]] || { usage; exit 2; }
         ACTION=$1 ;;
       --hostname) OPT_HOSTNAME=${2:?}; shift ;;
@@ -123,6 +135,7 @@ parse_args() {
       --registry) OPT_REGISTRY=${2:?}; shift ;;
       --versions-url) OPT_VERSIONS_URL=${2:?}; shift ;;
       --proxy) OPT_PROXY=${2:?}; shift ;;
+      --timeout) OPT_TIMEOUT=${2:?}; shift ;;
       --requested-by) OPT_REQ_BY=${2:?}; shift ;;
       --request-id) OPT_REQ_ID=${2:?}; shift ;;
       --from-request) OPT_FROM_REQUEST=1 ;;
@@ -135,7 +148,7 @@ parse_args() {
     shift
   done
   if [[ -z $ACTION ]]; then
-    # RG-INSTALLATION-013 : « install » par défaut quand le script est lu sur l'entrée standard (curl … | bash).
+    # « install » par défaut quand le script est lu sur l'entrée standard (curl … | bash).
     if [[ ! -f ${BASH_SOURCE[0]:-} ]]; then ACTION=install; else usage >&2; exit 2; fi
   fi
 }
@@ -164,7 +177,7 @@ open_log() {
   log "---- $ACTION (installer $HANGAR_INSTALLER_VERSION)"
 }
 
-# Confirmation : l'exploitant tape le nom d'hôte (RG-INSTALLATION-023, -028), sauf --yes.
+# Confirmation : l'exploitant tape le nom d'hôte, sauf --yes.
 confirm_hostname() {
   ((OPT_YES)) && return 0
   local answer=""
@@ -183,14 +196,14 @@ compose_v() { # compose d'une version donnée
   docker compose --project-name "$PROJECT" --env-file "$ENV_FILE" -f "$OPT/versions/$v/compose.yml" "$@"
 }
 
-curl_get() { # RG-INSTALLATION-032 : un simple GET, agent « Hangar », rien d'autre ; par le mandataire réglé
+curl_get() { # un simple GET, agent « Hangar », rien d'autre ; par le mandataire réglé
   local args=(-fsSL --max-time 60 --retry 2 -A Hangar)
   [[ -n ${PROXY_:-} ]] && args+=(--proxy "$PROXY_")
   curl "${args[@]}" "$@"
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Configuration retenue (RG-INSTALLATION-017) : /etc/hangar/install.conf, relue par les autres actions.
+# Configuration retenue : /etc/hangar/install.conf, relue par les autres actions.
 
 load_conf() {
   [[ -f $CONF_FILE ]] || return 1
@@ -199,7 +212,7 @@ load_conf() {
     case "$k" in
       HOSTNAME) HOSTNAME_=$v ;; HTTP_PORT) HTTP_PORT=$v ;; HTTPS_PORT) HTTPS_PORT=$v ;;
       DOCKER_FIRST) DOCKER_FIRST=$v ;; DOCKER_LAST) DOCKER_LAST=$v ;; DATA_DIR) DATA_DIR=$v ;;
-      REGISTRY) REGISTRY_=$v ;; VERSIONS_URL) VERSIONS_URL=$v ;; PROXY) PROXY_=$v ;;
+      REGISTRY) REGISTRY_=$v ;; VERSIONS_URL) VERSIONS_URL=$v ;; PROXY) PROXY_=$v ;; HEALTH_TIMEOUT) HEALTH_TIMEOUT=$v ;;
     esac
   done < "$CONF_FILE"
   return 0
@@ -217,6 +230,7 @@ DATA_DIR=$DATA_DIR
 REGISTRY=$REGISTRY_
 VERSIONS_URL=$VERSIONS_URL
 PROXY=$PROXY_
+HEALTH_TIMEOUT=$HEALTH_TIMEOUT
 EOF
   chmod 0600 "$CONF_FILE.tmp"; mv "$CONF_FILE.tmp" "$CONF_FILE"
 }
@@ -233,12 +247,21 @@ apply_options() { # options de la ligne de commande par-dessus la configuration 
   [[ -n $OPT_REGISTRY ]] && REGISTRY_=$OPT_REGISTRY
   [[ -n $OPT_VERSIONS_URL ]] && VERSIONS_URL=$OPT_VERSIONS_URL
   [[ -n $OPT_PROXY ]] && PROXY_=$OPT_PROXY
+  [[ -n $OPT_TIMEOUT ]] && HEALTH_TIMEOUT=$OPT_TIMEOUT
   HOSTNAME_=${HOSTNAME_:-$(hostname -f 2>/dev/null || hostname)}
   HTTP_PORT=${HTTP_PORT:-80}; HTTPS_PORT=${HTTPS_PORT:-443}
   DOCKER_FIRST=${DOCKER_FIRST:-18000}; DOCKER_LAST=${DOCKER_LAST:-18019}
   DATA_DIR=${DATA_DIR:-/var/lib/hangar}
   VERSIONS_URL=${VERSIONS_URL:-$DEFAULT_VERSIONS_URL}
   REGISTRY_=${REGISTRY_:-}; PROXY_=${PROXY_:-}
+  HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-${HANGAR_HEALTH_TIMEOUT:-$HEALTH_TIMEOUT_DEFAULT}}
+  [[ $HEALTH_TIMEOUT =~ ^[0-9]+$ ]] && (( HEALTH_TIMEOUT >= 60 && HEALTH_TIMEOUT <= 86400 )) \
+    || die 2 "--timeout: use a number of seconds between 60 and 86400."
+  if [[ -n $REGISTRY_ ]]; then
+    REGISTRY_=${REGISTRY_%/}
+    [[ $REGISTRY_ =~ ^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] \
+      || die 2 "--registry: use <host[:port]>/<path>, for example registry.example.org/hangar (no https://)."
+  fi
   [[ $HOSTNAME_ =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die 2 "--hostname: not a valid host name: $HOSTNAME_"
   is_port "$HTTP_PORT" && is_port "$HTTPS_PORT" || die 2 "--http-port, --https-port: use a port number."
   is_port "$DOCKER_FIRST" && is_port "$DOCKER_LAST" && (( DOCKER_LAST >= DOCKER_FIRST && DOCKER_LAST - DOCKER_FIRST < 100 )) \
@@ -248,11 +271,15 @@ apply_options() { # options de la ligne de commande par-dessus la configuration 
   [[ -z $OPT_TO ]] || is_version "$OPT_TO" || die 2 "--to: use X.Y.Z."
 }
 
+public_url() {
+  if [[ $HTTPS_PORT == 443 ]]; then echo "https://$HOSTNAME_/"; else echo "https://$HOSTNAME_:$HTTPS_PORT/"; fi
+}
+
 installed_version() { [[ -L $OPT/current ]] && basename "$(readlink -f "$OPT/current")"; }
 previous_version() { [[ -L $OPT/previous ]] && basename "$(readlink -f "$OPT/previous")"; }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Fichier des versions (RG-INSTALLATION-031, -032)
+# Fichier des versions
 
 VERSIONS_JSON=""
 fetch_versions() {
@@ -281,7 +308,7 @@ PY
   fi
 }
 
-# Choisit la version visée et contrôle minimumFrom (RG-INSTALLATION-024, -025). Écrit, en lignes clé=valeur :
+# Choisit la version visée et contrôle minimumFrom. Écrit, en lignes clé=valeur :
 # VERSION, POSTGRES_MAJOR, IMG_<NOM>, INSTALLER_URL, INSTALLER_SHA256 ; ou un refus sur la sortie d'erreur (code 1).
 resolve_release() { # <installée ou vide> <visée ou vide> <registre de remplacement ou vide>
   python3 -I - "$VERSIONS_JSON" "$1" "$2" "$3" <<'PY'
@@ -320,7 +347,8 @@ for name in ("backend", "frontend", "postgres", "proxy"):
     ref = i["reference"]
     repo = ref.rsplit(":", 1)[0] if ":" in ref.rsplit("/", 1)[-1] else ref
     if registry:
-        repo = registry.rstrip("/") + "/" + repo.split("/", 1)[1]
+        # --registry : ce qui précède le nom de l'image (hangar-backend…), comme image.registry du chart.
+        repo = registry.rstrip("/") + "/" + repo.rsplit("/", 1)[-1]
     if not re.match(r"^[A-Za-z0-9._:/-]+$", repo):
         fail(f"Invalid image reference in the versions file: {ref}")
     out["IMG_" + name.upper()] = repo + "@" + i["digest"]
@@ -352,18 +380,30 @@ read_release() {
   done <<< "$1"
 }
 
-# Images de la version visée, tirées par empreinte : Docker vérifie le contenu (RG-INSTALLATION-024, étape 2).
+# Images de la version visée, tirées par empreinte : Docker vérifie le contenu.
+# En échec : PULL_REF (la référence fautive) et PULL_ERROR (la dernière ligne de Docker), que pull_failure affiche.
 pull_images() {
-  local img
+  local img out
+  PULL_REF="" PULL_ERROR=""
   for img in "$REL_IMG_BACKEND" "$REL_IMG_FRONTEND" "$REL_IMG_POSTGRES" "$REL_IMG_PROXY"; do
     log "pull $img"
-    if ! docker pull -q "$img" >> "$LOG_FILE" 2>&1; then
+    if ! out=$(docker pull -q "$img" 2>&1); then
+      printf '%s\n' "$out" >> "$LOG_FILE"
+      PULL_REF=$img
+      PULL_ERROR=$(grep -v '^[[:space:]]*$' <<< "$out" | tail -1 | cut -c1-300)
       return 1
     fi
+    printf '%s\n' "$out" >> "$LOG_FILE"
   done
 }
 
-# Installeur de la version visée, contrôlé par sa somme (RG-INSTALLATION-031 : installer.url, installer.sha256).
+# Le refus d'une image : la référence fautive, la réponse de Docker et quoi faire.
+pull_failure() { # <version>
+  printf 'Cannot download the image %s of Hangar %s: %s. Check that this machine reaches the registry and trusts its certificate, or give the registry that holds the images with --registry <host[:port]/path>.' \
+    "$PULL_REF" "$1" "${PULL_ERROR:-no answer}"
+}
+
+# Installeur de la version visée, contrôlé par sa somme (installer.url, installer.sha256).
 fetch_installer() { # <dossier de la version>
   local dir=$1
   if [[ -n $REL_INSTALLER_URL && -n $REL_INSTALLER_SHA256 ]]; then
@@ -381,7 +421,7 @@ fetch_installer() { # <dossier de la version>
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Contrôles avant installation (RG-INSTALLATION-014, -015)
+# Contrôles avant installation
 
 OS_ID="" OS_VER="" OS_CODENAME="" ARCH=""
 detect_os() {
@@ -436,8 +476,18 @@ preflight_install() {
   fi
 }
 
+# Ce qui reste sur la machine quand l'installation s'arrête avant de poser Hangar (le message le dit exactement).
+DOCKER_INSTALLED=""
+nothing_installed() {
+  if [[ -n $DOCKER_INSTALLED ]]; then
+    printf 'Docker %s was installed and is kept; Hangar was not installed.' "$DOCKER_INSTALLED"
+  else
+    printf 'Nothing was installed.'
+  fi
+}
+
 # ---------------------------------------------------------------------------------------------------------------------
-# Docker (RG-INSTALLATION-016 ; Q-INSTALLATION-004 : dépôt de paquets officiel de Docker)
+# Docker (dépôt de paquets officiel de Docker)
 
 ensure_docker() {
   if command -v docker >/dev/null 2>&1; then
@@ -473,12 +523,13 @@ ensure_docker() {
     systemctl daemon-reload
   fi
   systemctl enable --now docker >> "$LOG_FILE" 2>&1
+  DOCKER_INSTALLED=$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo "?")
   docker compose version >/dev/null 2>&1 || die 1 "Docker was installed but 'docker compose' does not work."
-  say "    Docker $(docker version --format '{{.Server.Version}}') installed."
+  say "    Docker $DOCKER_INSTALLED installed."
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Rendu : fichier Compose de la version, configuration du proxy, unités systemd (RG-INSTALLATION-018, -019, -021)
+# Rendu : fichier Compose de la version, configuration du proxy, unités systemd
 
 render_compose() { # <dossier de la version> ; lit REL_IMG_* et la configuration
   local dir=$1 proxy_env=""
@@ -526,6 +577,7 @@ services:
     stop_grace_period: 40s
     environment:
       HANGAR_DEPLOYMENT_MODE: vm
+      HANGAR_PUBLIC_URL: "$(public_url)"
       HANGAR_NOEUD: $HOSTNAME_
       HANGAR_DB_URL: jdbc:postgresql://postgres:5432/hangar
       HANGAR_DB_USER: hangar
@@ -547,7 +599,7 @@ ${proxy_env}
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 600s
+      start_period: ${HEALTH_TIMEOUT}s
 
   frontend:
     image: $REL_IMG_FRONTEND
@@ -584,7 +636,7 @@ render_proxy() {
   local docker_listen="" p
   for p in $(seq "$DOCKER_FIRST" "$DOCKER_LAST"); do docker_listen+="    listen $p ssl;"$'\n'; done
   cat > "$PROXY_DIR/nginx.conf.tmp" <<EOF
-# Hangar HTTPS proxy (RG-INSTALLATION-021, -029). Written by the Hangar installer: do not edit.
+# Hangar HTTPS proxy. Written by the Hangar installer: do not edit.
 worker_processes auto;
 error_log /dev/stderr warn;
 pid /tmp/nginx.pid;
@@ -683,8 +735,8 @@ EOF
   mv "$PROXY_DIR/nginx.conf.tmp" "$PROXY_DIR/nginx.conf"
   cat > "$PROXY_DIR/start.sh" <<'EOF'
 #!/bin/sh
-# Starts nginx, then reloads it within 5 s when the certificate in /etc/hangar-tls changes (RG-INSTALLATION-021,
-# RG-SOCLE-137). A certificate nginx refuses is not loaded: the one in service stays.
+# Starts nginx, then reloads it within 5 s when the certificate in /etc/hangar-tls changes. A certificate nginx refuses
+# is not loaded: the one in service stays.
 set -u
 TLS=/etc/hangar-tls
 CONF=/etc/hangar-proxy/nginx.conf
@@ -755,6 +807,9 @@ EOF
 maintenance_on() { render_maintenance "$1" "$2"; : > "$PROXY_DIR/state/maintenance"; }
 maintenance_off() { rm -f "$PROXY_DIR/state/maintenance"; }
 
+# Attente de hangar.service au démarrage de la machine : 30 min au moins, et jamais moins que --timeout.
+unit_wait() { echo $(( HEALTH_TIMEOUT > 1800 ? HEALTH_TIMEOUT : 1800 )); }
+
 render_units() {
   cat > /etc/systemd/system/hangar.service <<EOF
 [Unit]
@@ -768,15 +823,15 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=-$OPT/bin/install.sh recover
-ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d --wait --wait-timeout 1800
+ExecStart=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml up -d --wait --wait-timeout $(unit_wait)
 ExecStop=/usr/bin/docker compose --project-name $PROJECT --env-file $ENV_FILE -f $OPT/current/compose.yml down
-TimeoutStartSec=1860
+TimeoutStartSec=$(( $(unit_wait) + 60 ))
 TimeoutStopSec=180
 
 [Install]
 WantedBy=multi-user.target
 EOF
-  # RG-INSTALLATION-030 : la demande déposée par le serveur est prise par l'hôte.
+  # La demande déposée par le serveur est prise par l'hôte.
   cat > /etc/systemd/system/hangar-update.path <<EOF
 [Unit]
 Description=Hangar update requests from the administration screens
@@ -801,7 +856,7 @@ EOF
   systemctl daemon-reload
 }
 
-self_signed() { # certificat auto-signé temporaire (RG-INSTALLATION-021 ; marqueur « temporary » de RG-SOCLE-135)
+self_signed() { # certificat auto-signé temporaire (marqueur « temporary » lu par le serveur)
   local tls=$DATA_DIR/hangar/tls san
   install -d -m 0755 -o "$SERVER_UID" -g "$SERVER_UID" "$tls"
   if [[ $HOSTNAME_ =~ ^[0-9.]+$ ]]; then san="IP:$HOSTNAME_"; else san="DNS:$HOSTNAME_"; fi
@@ -815,7 +870,7 @@ self_signed() { # certificat auto-signé temporaire (RG-INSTALLATION-021 ; marqu
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Santé (RG-INSTALLATION-019, -022, -024)
+# Santé
 
 healthy() {
   local states
@@ -836,14 +891,23 @@ wait_healthy() { # <secondes>
   return 1
 }
 
-# RG-INSTALLATION-022, RG-ADMIN-103 : le jeton est écrit par le serveur dans son journal ; lu ici, affiché seulement.
+# Le jeton est écrit par le serveur dans son journal ; lu ici, affiché seulement.
 read_setup_token() {
   compose logs --no-color --no-log-prefix backend 2>/dev/null \
     | sed -n 's/.*enter the setup token: \([A-Za-z0-9_-]\{32,\}\).*/\1/p' | tail -1
 }
 
+# État du setup lu par le proxy local (GET /api/v1/setup, sans authentification) : required, finished, ou unknown.
+setup_state() {
+  local body
+  body=$(curl -ks --max-time 5 "https://127.0.0.1:$HTTPS_PORT/api/v1/setup" 2>/dev/null) || { echo unknown; return; }
+  if grep -q '"required"[[:space:]]*:[[:space:]]*true' <<< "$body"; then echo required
+  elif grep -q '"required"[[:space:]]*:[[:space:]]*false' <<< "$body"; then echo finished
+  else echo unknown; fi
+}
+
 # ---------------------------------------------------------------------------------------------------------------------
-# État de la mise à jour (RG-INSTALLATION-030 ; contrat admin.yaml, UpdateStatusFile)
+# État de la mise à jour (contrat admin.yaml, UpdateStatusFile)
 
 STATUS_FROM="" STATUS_TO="" STATUS_STARTED="" STATUS_BACKUP=""
 write_status() { # <état> [détail]
@@ -866,7 +930,7 @@ PY
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Sauvegarde (RG-INSTALLATION-026)
+# Sauvegarde
 
 backup_now() { # <version> ; la pile tourne (au moins PostgreSQL). Écrit le dossier dans BACKUP_DIR.
   local v=$1 stamp dir size_kb free_kb
@@ -941,7 +1005,7 @@ latest_backup_of() { # <version>
   find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name "*Z-$1" -exec test -f {}/manifest.json \; -print 2>/dev/null | sort | tail -1
 }
 
-# Restaure une sauvegarde et démarre la version qu'elle décrit (RG-INSTALLATION-027, -028).
+# Restaure une sauvegarde et démarre la version qu'elle décrit.
 restore_backup() { # <dossier> <version>
   local dir=$1 v=$2
   check_backup "$dir" >> "$LOG_FILE" 2>&1 || return 1
@@ -978,13 +1042,14 @@ do_install() {
   step "Docker"
   ensure_docker
   step "Reading the versions file"
-  fetch_versions || die 1 "$VERSIONS_ERROR"
+  fetch_versions || die 1 "$VERSIONS_ERROR $(nothing_installed)"
   local out
-  out=$(resolve_release "" "$OPT_VERSION" "$REGISTRY_" 2>&1) || die 1 "$out"
+  out=$(resolve_release "" "$OPT_VERSION" "$REGISTRY_" 2>&1) || die 1 "$out $(nothing_installed)"
   read_release "$out"
   say "    Hangar $REL_VERSION"
   step "Downloading Hangar $REL_VERSION"
-  pull_images || die 1 "The images of Hangar $REL_VERSION could not be downloaded or do not match the versions file. Nothing was installed."
+  local why
+  if ! pull_images; then why="$(pull_failure "$REL_VERSION") $(nothing_installed)"; die 1 "$why"; fi
 
   step "Writing the configuration"
   install -d -m 0700 "$CONF_DIR"
@@ -997,7 +1062,7 @@ do_install() {
     say "    Configuration found in $CONF_DIR: kept."
   fi
   if [[ ! -f $KEYS_FILE ]]; then
-    # Q-INSTALLATION-002 (hypothèse) : la clé de chiffrement des secrets est créée ici, 256 bits ; l'assistant la montre.
+    # La clé de chiffrement des secrets est créée ici, 256 bits ; l'assistant la montre.
     ( umask 077
       printf '{"active": "k1", "keys": [{"id": "k1", "key": "%s"}]}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" > "$KEYS_FILE" )
   fi
@@ -1022,19 +1087,25 @@ do_install() {
   render_units
   systemctl enable hangar.service hangar-update.path >> "$LOG_FILE" 2>&1
 
-  step "Starting Hangar (this can take a few minutes)"
-  compose up -d >> "$LOG_FILE" 2>&1 || die 1 "Hangar could not be started. See: $LOG_FILE"
+  step "Starting Hangar (up to $HEALTH_TIMEOUT s; the first start can take several minutes)"
+  compose up -d >> "$LOG_FILE" 2>&1 || die 1 "Hangar is installed but could not be started. See the server log: sudo docker compose -p $PROJECT logs backend"
   systemctl start hangar.service >> "$LOG_FILE" 2>&1 &
   systemctl start hangar-update.path >> "$LOG_FILE" 2>&1
+  local url; url=$(public_url)
   if ! wait_healthy "$HEALTH_TIMEOUT"; then
-    die 1 "Hangar did not become healthy in $HEALTH_TIMEOUT s. See the server log: sudo docker compose -p $PROJECT logs backend"
+    # Hangar est posé et continue de démarrer (service systemd) : ce n'est ni un refus ni un retour en arrière.
+    printf '%s\n' \
+      "Hangar $REL_VERSION is installed but was not healthy after $HEALTH_TIMEOUT s; it keeps starting in the background." \
+      "Wait a few minutes, then check:  sudo $OPT/bin/install.sh status" \
+      "When it says Health: OK, open $url and get the setup token with:  sudo $OPT/bin/install.sh token" \
+      "Server log: sudo docker compose -p $PROJECT logs backend    Installer log: $LOG_FILE" >&2
+    log "Not healthy after $HEALTH_TIMEOUT s: installed, still starting (exit 5)"
+    exit 5
   fi
   wait || true
   local token; token=$(read_setup_token)
   echo
   say "Hangar $REL_VERSION is running."
-  local url="https://$HOSTNAME_/"
-  [[ $HTTPS_PORT == 443 ]] || url="https://$HOSTNAME_:$HTTPS_PORT/"
   say "Open: $url"
   if [[ -n $token ]]; then
     printf 'Setup token: %s (single use)\n' "$token"
@@ -1045,13 +1116,13 @@ do_install() {
   elif ((found)); then
     say "Setup was already completed."
   else
-    say "The setup token is in the server log: sudo docker compose -p $PROJECT logs backend | grep -i 'setup token'"
+    say "The setup token is not in the server log yet: run  sudo $OPT/bin/install.sh token  in a minute."
   fi
   say "Check: sudo $OPT/bin/install.sh status"
   done_ok
 }
 
-# Demande déposée par le serveur (RG-INSTALLATION-030) : lue, retirée, contrôlée, puis mise à jour ordinaire.
+# Demande déposée par le serveur : lue, retirée, contrôlée, puis mise à jour ordinaire.
 take_request() {
   local req=$DATA_DIR/hangar/update/request.json taken
   [[ -f $req ]] || die 1 "No update request."
@@ -1079,7 +1150,7 @@ PY
   log "update request $OPT_REQ_ID: to $OPT_TO, by $OPT_REQ_BY"
 }
 
-# Refus sans changement, écrit aussi dans status.json (RG-INSTALLATION-030 : refus et raison).
+# Refus sans changement, écrit aussi dans status.json (refus et raison).
 refuse_update() { # <message>
   STATUS_TO=${STATUS_TO:-${OPT_TO:-unknown}}
   # Seule une demande venue de Hangar reçoit son refus dans status.json ; une commande à la main le lit sur le terminal.
@@ -1106,7 +1177,8 @@ do_update() {
     refuse_update "This version needs PostgreSQL $REL_POSTGRES_MAJOR; see the upgrade guide."
   fi
   step "Downloading Hangar $b"
-  pull_images || refuse_update "The images of Hangar $b could not be downloaded or do not match the versions file. Nothing was changed."
+  local why
+  if ! pull_images; then why="$(pull_failure "$b") Nothing was changed."; refuse_update "$why"; fi
   local vdir=$OPT/versions/$b
   rm -rf "$vdir"; install -d -m 0755 "$vdir"
   if ! fetch_installer "$vdir"; then rm -rf "$vdir"; refuse_update "The installer of Hangar $b could not be downloaded or its checksum is wrong. Nothing was changed."; fi
@@ -1114,7 +1186,7 @@ do_update() {
   step "Backing up"
   write_status backing-up
   local oldprev; oldprev=$(previous_version || true)
-  # RG-INSTALLATION-029 : page de maintenance dès l'arrêt du serveur ; RG-INSTALLATION-026 : base sauvegardée serveur arrêté.
+  # Page de maintenance dès l'arrêt du serveur ; base sauvegardée serveur arrêté.
   maintenance_on "$a" "$b"
   compose stop backend >> "$LOG_FILE" 2>&1 || true
   BACKUP_ERROR="" BACKUP_DIR=""
@@ -1157,7 +1229,7 @@ do_update() {
     done_ok
   fi
 
-  # RG-INSTALLATION-027 : retour arrière automatique.
+  # Retour arrière automatique.
   say "    $reason: restoring Hangar $a"
   log "rollback: $reason"
   if restore_backup "$BACKUP_DIR" "$a"; then
@@ -1269,8 +1341,28 @@ do_status() {
   printf '%-10s %-10s %s\n' SERVICE STATE HEALTH
   compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | while read -r s st h; do printf '%-10s %-10s %s\n' "$s" "$st" "${h:--}"; done
   [[ -f $PROXY_DIR/state/maintenance ]] && echo "An update is running (maintenance page shown)."
-  if healthy; then echo "Health: OK"; exit 0; fi
-  echo "Health: NOT OK"; exit 1
+  if healthy; then
+    echo "Health: OK"
+    if [[ $(setup_state) == required ]]; then echo "Setup: not finished. Open the address above; setup token: sudo $OPT/bin/install.sh token"; fi
+    exit 0
+  fi
+  echo "Health: NOT OK (still starting? wait, then run status again; server log: sudo docker compose -p $PROJECT logs backend)"
+  exit 1
+}
+
+# Le jeton de setup, relu dans le journal du serveur et affiché sur le terminal seulement (jamais dans un fichier).
+do_token() {
+  need_root
+  load_conf || die 1 "Hangar is not installed."
+  apply_options
+  installed_version >/dev/null || die 1 "Hangar is not installed."
+  local state token
+  state=$(setup_state)
+  [[ $state != finished ]] || die 1 "The setup is already finished: there is no setup token any more. Sign in with the administrator account."
+  token=$(read_setup_token)
+  [[ -n $token ]] || die 1 "No setup token in the server log yet: Hangar is still starting. Check with: sudo $OPT/bin/install.sh status"
+  echo "Open: $(public_url)"
+  printf 'Setup token: %s (single use)\n' "$token"
 }
 
 do_uninstall() {
@@ -1312,6 +1404,7 @@ main() {
     rollback) do_rollback ;;
     backup) do_backup ;;
     status) do_status ;;
+    token) do_token ;;
     uninstall) do_uninstall ;;
     render) do_render ;;
     recover) do_recover ;;

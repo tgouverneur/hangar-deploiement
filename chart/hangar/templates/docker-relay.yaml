@@ -1,6 +1,6 @@
 {{- /*
-RG-INSTALLATION-007 (Q-INSTALLATION-001): docker repository ports. A docker client talks to /v2/ at the root of a host,
-so each docker repository has its own port (RG-SOCLE-061), which an Ingress cannot route. The Service publishes the range;
+Docker repository ports. A docker client talks to /v2/ at the root of a host,
+so each docker repository has its own port, which an Ingress cannot route. The Service publishes the range;
 the relay (nginx, in the screens' pods) terminates TLS when a certificate is given and passes the port to the server.
 */ -}}
 {{- if .Values.docker.enabled }}
