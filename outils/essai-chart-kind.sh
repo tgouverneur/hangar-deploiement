@@ -263,7 +263,7 @@ if [[ "$port_docker" =~ ^180[01][0-9]$ ]]; then
   if login "$UTIL" "faux-$(alea)"; then erreur "docker login accepté avec un mauvais mot de passe"; r=1
   else controle "docker login avec un mauvais mot de passe : refusé" grep -qiE 'unauthorized|401' "$travail/login.txt"; fi
   login "$UTIL" "$MDP" || true
-  controle "docker login $REG (certificat du Secret approuvé, compte du setup) : « $(tail -1 "$travail/login.txt") »" \
+  controle "docker login $REG (certificat du Secret approuvé, compte du setup) : « $(grep -o 'Login Succeeded' "$travail/login.txt" | head -1) »" \
     grep -q "Login Succeeded" "$travail/login.txt"
   id_image="$(client docker image inspect -f '{{.Id}}' "$IMG_ESSAI")"
   if client docker tag "$IMG_ESSAI" "$CIBLE" && client docker push "$CIBLE" >"$travail/push.txt" 2>&1; then

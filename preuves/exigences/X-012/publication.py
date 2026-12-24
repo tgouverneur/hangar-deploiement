@@ -33,7 +33,12 @@ entree = [r for r in versions["releases"] if r["version"] == n]
 controle(len(entree) == 1, f"fichier des versions : une entrée {n}")
 schema = json.load(open(DEPLOIEMENT / "publication" / "versions.schema.json"))
 requis = set(schema["$defs"]["release"]["required"])
-controle(set(schema["required"]) <= set(versions) and versions["latest"] == n, f"fichier des versions : {', '.join(schema['required'])} ; latest {versions['latest']}")
+# « latest » : la plus grande version stable du fichier (RG-INSTALLATION-031), pas forcément celle de l'essai : le fichier de
+# l'essai garde les versions des passes précédentes (1.0.x des essais de la VM, par exemple).
+cle = lambda v: tuple(int(x) for x in v.split("."))
+plus_grande = max((r["version"] for r in versions["releases"] if r.get("channel") == "stable"), key=cle)
+controle(set(schema["required"]) <= set(versions) and versions["latest"] == plus_grande,
+         f"fichier des versions : {', '.join(schema['required'])} ; latest {versions['latest']} (plus grande version stable : {plus_grande})")
 controle(entree and requis <= set(entree[0]), f"entrée {n} : champs requis par le schéma présents ({', '.join(sorted(requis))})")
 site = SORTIE / "site"
 for f in ("install.sh", "install.sh.sha256", "releases/versions.json", f"releases/{n}/install.sh", "install-hangar.md", "llms.txt", "index.html"):
