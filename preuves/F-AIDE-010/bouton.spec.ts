@@ -2,7 +2,7 @@
 // this page » de l'écran des stockages ouvre sa section dans le panneau latéral, l'écran reste ; « Open full page » mène à
 // /help/storage/blob-stores#blob-stores. Un utilisateur sans droit d'administration (alice) qui ouvre cette adresse reçoit
 // « You cannot open this page » : son bouton d'aide ouvre la section de ce refus (using/home-and-navigation#denied), jamais
-// celle de l'écran refusé (RG-AIDE-015) ; il lit pourtant la page de documentation des stockages (hypothèse de Q-AIDE-001).
+// celle de l'écran refusé (RG-AIDE-015) ; il lit pourtant la page de documentation des stockages (RG-AIDE-015, confirmée par Q-AIDE-001).
 // Vérification AIDE X-012 à X-017 (2026-12-23).
 import { connecter, expect, test } from '../aide-ecrans';
 import { horsLigne, panneau, titre } from '../aide-documentation';
