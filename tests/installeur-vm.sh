@@ -129,6 +129,30 @@ if cle="$(sed -n "s/.*printf '\({\"createdBy\".*}\)\\\\n'.*/\1/p" <<<"$corps")" 
 else faux "keys.json créé par install sans le marqueur createdBy"; fi
 grep -q 'if \[\[ ! -f $KEYS_FILE \]\]' <<<"$corps" && bon "keys.json posé avant l'installation : gardé tel quel (ni remplacé ni marqué)" || faux "keys.json existant : garde absente"
 
+# Fichier des versions lu par Hangar (RG-ADMIN-120, D-040) : celui de l'installation (--versions-url, install.conf, sinon
+# DEFAULT_VERSIONS_URL), passé au serveur par HANGAR_UPDATES_DEFAULT_URL ; une VM installée sur un fichier des versions
+# privé ne lit pas le fichier public par défaut de l'image. Rendu du fichier Compose de la version, relu.
+compose_vm() { # <contenu d'install.conf> [DEFAULT_VERSIONS_URL] [options…]
+  local c="$1" defaut="$2"; shift 2
+  rm -rf "$T/cv"; mkdir -p "$T/cv/v"; printf '%s\n' "$c" > "$T/cv/install.conf"
+  HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; CONF_DIR="$2"; CONF_FILE="$2/install.conf"; DEFAULT_VERSIONS_URL="$3"; shift 3
+    LOG_DIR=/nonexistent; parse_args update "$@"; load_conf; apply_options
+    REL_IMG_BACKEND=b REL_IMG_FRONTEND=f REL_IMG_POSTGRES=p REL_IMG_PROXY=x REL_POSTGRES_MAJOR=17
+    render_compose "$CONF_DIR/v"; grep -E "^      HANGAR_UPDATES_DEFAULT_URL: " "$CONF_DIR/v/compose.yml"' _ "$I" "$T/cv" "$defaut" "$@"
+}
+attendu "VERSIONS_URL d'install.conf (fichier privé) : HANGAR_UPDATES_DEFAULT_URL du serveur" 0 \
+  '^      HANGAR_UPDATES_DEFAULT_URL: "https://versions\.example\.org/hangar/versions\.json"$' -- \
+  compose_vm 'VERSIONS_URL=https://versions.example.org/hangar/versions.json' 'https://hangar.example.net/releases/versions.json'
+attendu "--versions-url l'emporte sur install.conf" 0 \
+  '^      HANGAR_UPDATES_DEFAULT_URL: "https://interne\.example\.org/v\.json"$' -- \
+  compose_vm 'VERSIONS_URL=https://versions.example.org/hangar/versions.json' '' --versions-url https://interne.example.org/v.json
+attendu "sans adresse retenue : DEFAULT_VERSIONS_URL de l'installeur publié" 0 \
+  '^      HANGAR_UPDATES_DEFAULT_URL: "https://hangar\.example\.net/releases/versions\.json"$' -- \
+  compose_vm 'HEALTH_TIMEOUT=300' 'https://hangar.example.net/releases/versions.json'
+attendu "« \$ » doublé pour Compose, « \" » échappé" 0 \
+  '^      HANGAR_UPDATES_DEFAULT_URL: "https://v\.example\.org/a\$\$b\\"c\.json"$' -- \
+  compose_vm 'VERSIONS_URL=https://v.example.org/a$b"c.json' ''
+
 # Échec d'une image : la référence fautive et la réponse de Docker à l'écran ; ce qui reste dit exactement (essai X-013).
 mkdir -p "$T/bin"; printf '#!/bin/sh\necho "Error response from daemon: Get \\"https://reg.example.org/v2/\\": dial tcp: lookup reg.example.org: no such host" >&2\nexit 1\n' > "$T/bin/docker"; chmod +x "$T/bin/docker"
 tirer() { PATH="$T/bin:$PATH" HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; LOG_FILE=/dev/null; REL_IMG_BACKEND=reg.example.org/hangar/hangar-backend@sha256:abc REL_IMG_FRONTEND=x REL_IMG_POSTGRES=x REL_IMG_PROXY=x; DOCKER_INSTALLED="$2"; pull_images || { echo "$(pull_failure 1.1.0) $(nothing_installed)"; exit 1; }' _ "$I" "$@"; }

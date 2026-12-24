@@ -559,6 +559,11 @@ ensure_docker() {
 
 render_compose() { # <dossier de la version> ; lit REL_IMG_* et la configuration
   local dir=$1 proxy_env=""
+  # RG-ADMIN-120, D-040 : Hangar lit le fichier des versions de cette installation (--versions-url, install.conf, sinon
+  # DEFAULT_VERSIONS_URL), pas le fichier public par défaut de son image : une VM installée sur un fichier des versions
+  # privé n'interroge pas le site public. « $ » doublé (Compose n'y voit pas une variable), « \\ » et « " » échappés (YAML).
+  local versions_url=${VERSIONS_URL//\$/\$\$}
+  versions_url=${versions_url//\\/\\\\}; versions_url=${versions_url//\"/\\\"}
   if [[ -n $PROXY_ ]]; then
     local ph pp
     ph=$(python3 -I -c 'import sys,urllib.parse as u; p=u.urlsplit(sys.argv[1]); print(p.hostname or "")' "$PROXY_")
@@ -613,6 +618,7 @@ services:
       HANGAR_STORAGE_DIR: /var/lib/hangar/blobs
       HANGAR_SECRETS_KEY_FILE: /etc/hangar/secrets/keys.json
       HANGAR_DOCKER_PUBLISHED_PORT_FIRST: "$DOCKER_FIRST"
+      HANGAR_UPDATES_DEFAULT_URL: "$versions_url"
 ${proxy_env}
     volumes:
       - $DATA_DIR/hangar:/var/lib/hangar
