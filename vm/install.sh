@@ -559,7 +559,7 @@ ensure_docker() {
 
 render_compose() { # <dossier de la version> ; lit REL_IMG_* et la configuration
   local dir=$1 proxy_env=""
-  # RG-ADMIN-120, D-040 : Hangar lit le fichier des versions de cette installation (--versions-url, install.conf, sinon
+  # Hangar lit le fichier des versions de cette installation (--versions-url, install.conf, sinon
   # DEFAULT_VERSIONS_URL), pas le fichier public par défaut de son image : une VM installée sur un fichier des versions
   # privé n'interroge pas le site public. « $ » doublé (Compose n'y voit pas une variable), « \\ » et « " » échappés (YAML).
   local versions_url=${VERSIONS_URL//\$/\$\$}

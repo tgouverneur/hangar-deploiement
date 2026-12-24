@@ -71,6 +71,18 @@ if [[ -n "$backend" && -d "$backend/src/main/resources" ]]; then
 fi
 fichiers+=("${EXTRA[@]}")
 
+# Variables d'environnement que la pile pose elle-même à ses serveurs (docker-compose.yml) : dans la configuration du
+# serveur, la valeur par défaut d'un « ${NOM:défaut} » ainsi remplacé n'est jamais celle de la pile (ex. :
+# HANGAR_UPDATES_DEFAULT_URL, vide dans la pile, adresse publique du fichier des versions par défaut, D-040). La valeur
+# posée par la pile est contrôlée avec docker-compose.yml.
+mapfile -t posees < <(sed -n 's/^ \{4,\}\([A-Z][A-Z0-9_]*\): .*/\1/p' "$DEPLOIEMENT/docker-compose.yml" | sort -u)
+remplacee() { # <ligne> : vrai si la ligne est « …${NOM:défaut}… » avec NOM posé par la pile
+  local nom
+  [[ "$1" =~ \$\{([A-Z][A-Z0-9_]*): ]] || return 1
+  nom="${BASH_REMATCH[1]}"
+  printf '%s\n' "${posees[@]}" | grep -qxF "$nom"
+}
+
 est_interne() {
   local h="$1" i
   for i in "${internes[@]}"; do [[ "$h" == "$i" ]] && return 0; done
@@ -87,6 +99,7 @@ for f in "${fichiers[@]}"; do
   while IFS= read -r ligne; do
     n=$((n + 1))
     [[ "$ligne" =~ ^[[:space:]]*# ]] && continue
+    [[ -n "$backend" && "$f" == "$backend"/* ]] && remplacee "$ligne" && continue
     # URL (http, https, ldap(s), jdbc:postgresql, smtp, s3…) : on garde l'hôte.
     while read -r h; do
       [[ -z "$h" ]] && continue
