@@ -72,12 +72,42 @@ officielle() { # <image[:étiquette]> : référence complète sur Docker Hub (po
   printf '%s\n' "$r"
 }
 
+INDEX_ACCEPT="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
+INDEX_ACCEPT+=", application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+
+empreinte_hub() { # <docker.io/dépôt:étiquette> : HEAD anonyme du manifeste (ne compte pas dans la limite de Docker Hub)
+  local depot="${1#docker.io/}" etiquette="${1##*:}" jeton
+  depot="${depot%:*}"
+  jeton="$(curl -fsS --max-time 20 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$depot:pull" \
+    | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || return 1
+  curl -fsSI --max-time 20 -H "Authorization: Bearer $jeton" -H "Accept: $INDEX_ACCEPT" \
+    "https://registry-1.docker.io/v2/$depot/manifests/$etiquette" | tr -d '\r' \
+    | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: *//p' | head -1
+}
+
 relever() { # <nom> <image officielle avec étiquette> : empreinte de l'index multi-plateforme, rien n'est tiré ni poussé
-  local nom="$1" ref; ref="$(officielle "$2")"
+  local nom="$1" ref essai; ref="$(officielle "$2")"
   [[ "${ref##*/}" == *:* && "$ref" != *@* ]] || echec "$nom : $ref sans étiquette, ou déjà figée par empreinte"
   info "$nom : empreinte de $ref (index officiel, rien n'est poussé)"
-  DIGEST[$nom]="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref" \
-    | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["digest"])')" || DIGEST[$nom]=""
+  DIGEST[$nom]=""
+  for essai in 1 2 3; do
+    if [[ "$ref" == docker.io/* ]]; then
+      DIGEST[$nom]="$(empreinte_hub "$ref")" || DIGEST[$nom]=""
+    else
+      DIGEST[$nom]="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref" \
+        | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["digest"])')" || DIGEST[$nom]=""
+    fi
+    [[ "${DIGEST[$nom]}" =~ ^sha256:[0-9a-f]{64}$ ]] && break
+    ((essai < 3)) && { info "$nom : registre injoignable ou limite atteinte, nouvel essai dans $((essai * 20)) s"; sleep $((essai * 20)); }
+  done
+  # Essai local seulement : Docker Hub refuse (limite des accès anonymes) ; l'empreinte de l'index sous laquelle le moteur
+  # local a tiré cette étiquette fait foi (même valeur, aucun accès).
+  if [[ ! "${DIGEST[$nom]}" =~ ^sha256:[0-9a-f]{64}$ && "$PLATEFORMES" == local && "$ref" == docker.io/library/* ]]; then
+    local court="${ref#docker.io/library/}"
+    DIGEST[$nom]="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$court" 2>/dev/null \
+      | grep -E "^(docker\.io/(library/)?)?${court%:*}@" | head -1 | cut -d@ -f2)" || DIGEST[$nom]=""
+    [[ -n "${DIGEST[$nom]}" ]] && info "$nom : Docker Hub n'a pas répondu ; empreinte de l'index sous laquelle le moteur local a tiré $court (essai local)"
+  fi
   [[ "${DIGEST[$nom]}" =~ ^sha256:[0-9a-f]{64}$ ]] || echec "$nom : empreinte de $ref introuvable"
   REF[$nom]="$ref"
 }
