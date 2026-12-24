@@ -20,7 +20,8 @@
 # adresses données.
 # Refus (code 1, rien n'est construit) : un dépôt (hangar-deploiement, backend, frontend, site) avec des modifications non
 # commitées ; une version déjà dans le fichier des versions de l'essai.
-# Accès extérieurs : seulement ceux de la construction des images (D-007 : Maven Central, registre npm, images de base).
+# Accès extérieurs : seulement ceux de la construction des images (D-007 : Maven Central, registre npm, images de base) et
+# la lecture de l'empreinte de PostgreSQL et de nginx sur Docker Hub (D-003, D-043 ; rien n'y est poussé).
 . "$(dirname "$0")/../publication/commun.sh"
 
 REGISTRE_IMAGE="registry:2.8.3"

@@ -82,7 +82,7 @@ connexion_200() {
 }
 
 # 0. Machine vierge ; l'autorité d'essai du registre et du site est approuvée, comme le ferait un exploitant pour un
-#    registre interne (les images de Hangar viennent du registre local, D-034).
+#    registre interne (les images de Hangar viennent du registre local, D-034 ; PostgreSQL et nginx de Docker Hub, D-043).
 "$MACHINE" demarrer || echec "machine d'essai"
 IP="$(ip_machine)"
 dans mkdir -p /usr/local/share/ca-certificates /etc/docker/certs.d/10.0.2.2:5000
@@ -145,6 +145,8 @@ controle "sortie : jeton de setup (${#JETON} caractères, non affiché)" test "$
 controle "sortie : avertissement du certificat temporaire" sortie_a install "temporary self-signed"
 controle "images tirées de l'adresse du fichier des versions (10.0.2.2:5000/hangar/…)" \
   dans grep -q '^IMG_BACKEND=10\.0\.2\.2:5000/hangar/hangar-backend@sha256:' "/opt/hangar/versions/$N/images.env"
+controle "PostgreSQL et nginx : images officielles de Docker Hub, tirées par empreinte (D-043)" \
+  dans bash -c "grep -q '^IMG_POSTGRES=docker\.io/library/postgres@sha256:' /opt/hangar/versions/$N/images.env && grep -q '^IMG_PROXY=docker\.io/library/nginx@sha256:' /opt/hangar/versions/$N/images.env && grep -q '^POSTGRES_MAJOR=17$' /opt/hangar/versions/$N/images.env"
 controle "délai gardé dans install.conf (HEALTH_TIMEOUT=300) et start_period du serveur à 300 s" \
   dans bash -c "grep -qx 'HEALTH_TIMEOUT=300' /etc/hangar/install.conf && grep -q 'start_period: 300s' /opt/hangar/versions/$N/compose.yml"
 controle "délai des mises à jour gardé dans install.conf (UPDATE_TIMEOUT=120)" dans grep -qx 'UPDATE_TIMEOUT=120' /etc/hangar/install.conf
@@ -356,6 +358,8 @@ controle "uninstall : plus de hangar.service, Docker gardé" \
 installeur reinst install --hostname "$HOTE" --registry 10.0.2.2:5000/hangar --version "$N" --versions-url "$SITE/releases/versions.json" --yes
 controle "réinstallation avec --registry 10.0.2.2:5000/hangar (même convention que image.registry)" \
   dans grep -q '^IMG_BACKEND=10\.0\.2\.2:5000/hangar/hangar-backend@sha256:' "/opt/hangar/versions/$N/images.env"
+controle "réinstallation avec --registry : PostgreSQL et nginx restent ceux de Docker Hub (D-043)" \
+  dans bash -c "grep -q '^IMG_POSTGRES=docker\.io/library/postgres@sha256:' /opt/hangar/versions/$N/images.env && grep -q '^IMG_PROXY=docker\.io/library/nginx@sha256:' /opt/hangar/versions/$N/images.env"
 controle "réinstallation : « Configuration found … kept. » et « Setup was already completed. », pas de jeton, code $code" \
   bash -c "[ $code -eq 0 ] && grep -qF 'kept.' '$travail/reinst.txt' && grep -qF 'Setup was already completed.' '$travail/reinst.txt' && ! grep -q '^Setup token' '$travail/reinst.txt'"
 attendre 60 bash -c "[ \"\$(curl -sS -o /dev/null -w '%{http_code}' -k --max-time 10 --resolve '$HOTE:443:$IP' -u '$UTIL:$MDP' 'https://$HOTE/repository/maven-releases/org/example/essai/1.0/essai-1.0.txt')\" = 200 ]"

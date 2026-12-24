@@ -6,7 +6,8 @@
 
 PUBLICATION="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Images tierces de la pile VM, recopiées dans le registre de Hangar pour être tirées par empreinte (RG-INSTALLATION-031).
+# Images tierces de la pile VM : les images officielles de Docker Hub, jamais recopiées ; la publication relève l'empreinte
+# de leur index et l'écrit dans le fichier des versions, l'installeur les tire par elle (D-043, RG-INSTALLATION-031).
 IMG_POSTGRES_VM="$(valeur_env HANGAR_POSTGRES_IMAGE postgres:17.5)"
 IMG_PROXY_VM="$IMG_NGINX"
 

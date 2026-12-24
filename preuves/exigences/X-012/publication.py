@@ -2,7 +2,7 @@
 INSTALLATION § 7 : R-I-30, R-I-31 ; RG-INSTALLATION-031, -033, -034).
 
 Une version d'essai neuve passe tout le pipeline (outils/publication-locale.sh) : images poussées au registre local avec
-leur empreinte, chart empaqueté et poussé en OCI local, installeur et sa somme, entrée du fichier des versions conforme à
+leur empreinte, PostgreSQL et nginx nommés à leur adresse de Docker Hub avec l'empreinte de leur index (D-043), chart empaqueté et poussé en OCI local, installeur et sa somme, entrée du fichier des versions conforme à
 son schéma, site construit qui sert l'installeur, sa somme et le fichier des versions ; relancé pour la même version :
 refusé, rien construit ; publication vers un registre extérieur sans HANGAR_PUBLIER : coupée. Arguments de
 rejouer-preuves.sh : non utilisés.
@@ -23,6 +23,11 @@ D = SORTIE / n
 im = json.load(open(D / "images.json"))
 for c in ("backend", "frontend"):
     controle(re.match(r"^sha256:[0-9a-f]{64}$", im[c]["digest"] or "") is not None, f"image {c} poussée avec son empreinte")
+# D-043 : PostgreSQL et nginx sont les images officielles de Docker Hub, jamais recopiées dans le registre ; seule
+# l'empreinte de leur index est relevée.
+for c, ref in (("postgres", "docker.io/library/postgres:"), ("proxy", "docker.io/library/nginx:")):
+    controle(im[c]["reference"].startswith(ref) and re.match(r"^sha256:[0-9a-f]{64}$", im[c]["digest"] or "") is not None,
+             f"image {c} : {im[c]['reference']}@{im[c]['digest'][:19]}… (officielle, Docker Hub, figée par empreinte)")
 tgz = list(D.glob("hangar-*.tgz"))
 controle(len(tgz) == 1, f"chart empaqueté : {', '.join(t.name for t in tgz)}")
 somme = (D / "install.sh.sha256").read_text().split()[0]

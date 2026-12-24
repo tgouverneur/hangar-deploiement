@@ -6,7 +6,8 @@
 # Déclenché par une étiquette vX.Y.Z de ce dépôt ; hangar-backend, hangar-frontend et hangar-site sont pris à la même
 # étiquette. Images et chart OCI : ghcr.io/<propriétaire du dépôt> (ghcr.io/tgouverneur/hangar/hangar-backend…,
 # oci://ghcr.io/tgouverneur/charts/hangar), signés par cosign sans clé (identité de ce workflow), avec attestations de
-# provenance et SBOM. install.sh, sa somme et les SBOM : GitHub Release vX.Y.Z. Site et fichier des versions : GitHub
+# provenance et SBOM. PostgreSQL et nginx de la VM : images officielles de Docker Hub, dont seule l'empreinte est relevée
+# et écrite dans le fichier des versions (D-043). install.sh, sa somme et les SBOM : GitHub Release vX.Y.Z. Site et fichier des versions : GitHub
 # Pages de ce dépôt, au domaine de la variable HANGAR_SITE_URL (défaut https://hangar.espix.net).
 name: release
 
@@ -100,7 +101,10 @@ jobs:
           P="$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
           python3 -I - "$P/images.json" >> "$GITHUB_OUTPUT" <<'PY'
           import json, sys
+          # PostgreSQL et nginx : images officielles de Docker Hub, ni publiées ni signées ici (D-043).
           for nom, im in json.load(open(sys.argv[1])).items():
+              if nom not in ("backend", "frontend"):
+                  continue
               ref = im["reference"]
               depot = ref.rsplit(":", 1)[0] if ":" in ref.rsplit("/", 1)[-1] else ref
               print(f"{nom}_nom={depot}")
@@ -119,7 +123,7 @@ jobs:
         env:
           D: ${{ toJSON(steps.digests.outputs) }}
         run: |
-          for n in backend frontend postgres proxy chart; do
+          for n in backend frontend chart; do
             ref="$(jq -r --arg n "$n" '.[$n + "_nom"] + "@" + .[$n + "_digest"]' <<<"$D")"
             cosign sign --yes "$ref"
           done

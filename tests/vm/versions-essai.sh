@@ -57,7 +57,8 @@ fabriquer() { # <version> <migrations…> [--jamais-sain]
   docker build -q -t "$ref" "$ctx" >/dev/null
   docker push -q "$ref" >/dev/null
   local dig; dig="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep -F "$REG/hangar/hangar-backend@" | head -1 | cut -d@ -f2)"
-  # écrans, PostgreSQL et proxy : ceux de N, réétiquetés pour cette version (même empreinte)
+  # écrans : ceux de N, réétiquetés pour cette version (même empreinte) ; PostgreSQL et proxy : les références de Docker
+  # Hub de N, reprises telles quelles (D-043)
   local fr="$REG/hangar/hangar-frontend:$v"
   docker pull -q "$REG/hangar/hangar-frontend@$(lire "$SORTIE/$N/images.json" frontend digest)" >/dev/null
   docker tag "$REG/hangar/hangar-frontend@$(lire "$SORTIE/$N/images.json" frontend digest)" "$fr"

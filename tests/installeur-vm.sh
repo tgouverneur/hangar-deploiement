@@ -40,9 +40,9 @@ attendu "lu sur l'entrée standard sans action : install (refus sans root ou con
 dg() { printf 'sha256:%064d' "$1"; }
 cat > "$T/versions.json" <<EOF
 {"schemaVersion": 1, "latest": "1.2.0", "releases": [
- {"version": "1.0.0", "minimumFrom": "1.0.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.0.0", "digest": "$(dg 1)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.0.0", "digest": "$(dg 2)"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "$(dg 3)"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "$(dg 4)"}}},
- {"version": "1.1.0", "minimumFrom": "1.0.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.1.0", "digest": "$(dg 5)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.1.0", "digest": "$(dg 2)"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "$(dg 3)"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "$(dg 4)"}}},
- {"version": "1.2.0", "minimumFrom": "1.1.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.2.0", "digest": "$(dg 6)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.2.0", "digest": "$(dg 2)"}, "postgres": {"reference": "reg.example.org/hangar/postgres:18.1", "digest": "$(dg 7)"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "$(dg 4)"}}},
+ {"version": "1.0.0", "minimumFrom": "1.0.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.0.0", "digest": "$(dg 1)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.0.0", "digest": "$(dg 2)"}, "postgres": {"reference": "docker.io/library/postgres:17.5", "digest": "$(dg 3)"}, "proxy": {"reference": "docker.io/library/nginx:1.28.0", "digest": "$(dg 4)"}}},
+ {"version": "1.1.0", "minimumFrom": "1.0.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.1.0", "digest": "$(dg 5)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.1.0", "digest": "$(dg 2)"}, "postgres": {"reference": "docker.io/library/postgres:17.5", "digest": "$(dg 3)"}, "proxy": {"reference": "docker.io/library/nginx:1.28.0", "digest": "$(dg 4)"}}},
+ {"version": "1.2.0", "minimumFrom": "1.1.0", "images": {"backend": {"reference": "reg.example.org/hangar/hangar-backend:1.2.0", "digest": "$(dg 6)"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:1.2.0", "digest": "$(dg 2)"}, "postgres": {"reference": "docker.io/library/postgres:18.1", "digest": "$(dg 7)"}, "proxy": {"reference": "docker.io/library/nginx:1.28.0", "digest": "$(dg 4)"}}},
  {"version": "1.3.0-rc.1", "minimumFrom": "1.0.0", "images": {}},
  {"version": "1.4.0", "channel": "beta", "minimumFrom": "1.0.0", "images": {}}
 ]}
@@ -52,7 +52,38 @@ attendu "dernière version stable choisie (préversion et canal beta ignorés)" 
 attendu "images tirées par empreinte" 0 "IMG_BACKEND=reg\.example\.org/hangar/hangar-backend@$(dg 6)" -- resolve "" "" ""
 attendu "registre remplacé (--registry <hôte>/<chemin>, comme image.registry du chart)" 0 \
   "IMG_FRONTEND=10\.0\.2\.2:5000/hangar/hangar-frontend@" -- resolve "" "1.1.0" "10.0.2.2:5000/hangar"
-attendu "--registry : le chemin n'est jamais doublé" 0 "IMG_POSTGRES=mirror\.example\.org/a/b/postgres@" -- resolve "" "1.1.0" "mirror.example.org/a/b"
+attendu "--registry : le chemin n'est jamais doublé" 0 "IMG_BACKEND=mirror\.example\.org/a/b/hangar-backend@" -- resolve "" "1.1.0" "mirror.example.org/a/b"
+# D-043 : PostgreSQL et nginx sont les images officielles de Docker Hub, tirées par l'empreinte du fichier des versions ;
+# --registry ne vaut que pour les images de Hangar.
+attendu "PostgreSQL : image officielle tirée par empreinte" 0 "IMG_POSTGRES=docker\.io/library/postgres@$(dg 3)" -- resolve "" "1.1.0" ""
+attendu "nginx : image officielle tirée par empreinte" 0 "IMG_PROXY=docker\.io/library/nginx@$(dg 4)" -- resolve "" "1.1.0" ""
+attendu "--registry ne déplace pas PostgreSQL" 0 "IMG_POSTGRES=docker\.io/library/postgres@$(dg 3)" -- resolve "" "1.1.0" "mirror.example.org/a/b"
+attendu "--registry ne déplace pas nginx" 0 "IMG_PROXY=docker\.io/library/nginx@$(dg 4)" -- resolve "" "1.1.0" "mirror.example.org/a/b"
+attendu "version majeure de PostgreSQL lue dans l'étiquette officielle" 0 "POSTGRES_MAJOR=18" -- resolve "" "1.2.0" ""
+# Mise à jour depuis 0.1.0 (références ghcr.io, D-043) : c'est l'installeur en place, celui de 0.1.0, qui lit l'entrée
+# suivante et tire ses images ; il doit tirer les mêmes images, de Docker Hub, que celles que l'installeur nouveau écrit
+# dans le fichier Compose, sans voir de changement de version majeure de PostgreSQL. Joué si l'étiquette v0.1.0 est là.
+if git -C "$D" cat-file -e v0.1.0:vm/install.sh 2>/dev/null; then
+  git -C "$D" show v0.1.0:vm/install.sh > "$T/install-0.1.0.sh"
+  cat > "$T/transition.json" <<EOF
+{"schemaVersion": 1, "latest": "0.1.1", "releases": [
+ {"version": "0.1.0", "minimumFrom": "0.1.0", "images": {"backend": {"reference": "ghcr.io/example/hangar/hangar-backend:0.1.0", "digest": "$(dg 21)"}, "frontend": {"reference": "ghcr.io/example/hangar/hangar-frontend:0.1.0", "digest": "$(dg 22)"}, "postgres": {"reference": "ghcr.io/example/hangar/postgres:17.5", "digest": "$(dg 23)"}, "proxy": {"reference": "ghcr.io/example/hangar/proxy:1.28.0", "digest": "$(dg 24)"}}},
+ {"version": "0.1.1", "minimumFrom": "0.1.0", "images": {"backend": {"reference": "ghcr.io/example/hangar/hangar-backend:0.1.1", "digest": "$(dg 25)"}, "frontend": {"reference": "ghcr.io/example/hangar/hangar-frontend:0.1.1", "digest": "$(dg 26)"}, "postgres": {"reference": "docker.io/library/postgres:17.5", "digest": "$(dg 23)"}, "proxy": {"reference": "docker.io/library/nginx:1.28.0", "digest": "$(dg 24)"}}}
+]}
+EOF
+  res() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; VERSIONS_JSON="$2"; shift 2; resolve_release "$@"' _ "$1" "$T/transition.json" "${@:2}" \
+    | grep -E '^(IMG_POSTGRES|IMG_PROXY|POSTGRES_MAJOR)='; }
+  avant="$(res "$T/install-0.1.0.sh" "" "0.1.0" "")"
+  ancien="$(res "$T/install-0.1.0.sh" "0.1.0" "0.1.1" "")"
+  nouveau="$(res "$I" "" "0.1.1" "")"
+  if grep -qx "POSTGRES_MAJOR=17" <<<"$avant" && [[ "$ancien" == "$nouveau" ]] \
+     && grep -qx "IMG_POSTGRES=docker.io/library/postgres@$(dg 23)" <<<"$nouveau" \
+     && grep -qx "IMG_PROXY=docker.io/library/nginx@$(dg 24)" <<<"$nouveau" && grep -qx "POSTGRES_MAJOR=17" <<<"$nouveau"; then
+    bon "mise à jour 0.1.0 → 0.1.1 : l'installeur 0.1.0 tire PostgreSQL et nginx de Docker Hub, comme l'écrit le nouveau ; PostgreSQL 17 des deux côtés"
+  else
+    faux "mise à jour 0.1.0 → 0.1.1 : images différentes ($(tr '\n' ' ' <<<"$ancien")≠ $(tr '\n' ' ' <<<"$nouveau"))"
+  fi
+fi
 # Options : --registry et --timeout contrôlés avant toute action (essai X-013).
 opts() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; shift; LOG_DIR=/nonexistent LOG_FILE=/nonexistent/x; parse_args install "$@"; apply_options; echo "REG=$REGISTRY_ T=$HEALTH_TIMEOUT"' _ "$I" "$@"; }
 attendu "--timeout absent : 1800 s" 0 "T=1800$" -- opts
@@ -157,6 +188,9 @@ attendu "« \$ » doublé pour Compose, « \" » échappé" 0 \
 mkdir -p "$T/bin"; printf '#!/bin/sh\necho "Error response from daemon: Get \\"https://reg.example.org/v2/\\": dial tcp: lookup reg.example.org: no such host" >&2\nexit 1\n' > "$T/bin/docker"; chmod +x "$T/bin/docker"
 tirer() { PATH="$T/bin:$PATH" HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; LOG_FILE=/dev/null; REL_IMG_BACKEND=reg.example.org/hangar/hangar-backend@sha256:abc REL_IMG_FRONTEND=x REL_IMG_POSTGRES=x REL_IMG_PROXY=x; DOCKER_INSTALLED="$2"; pull_images || { echo "$(pull_failure 1.1.0) $(nothing_installed)"; exit 1; }' _ "$I" "$@"; }
 attendu "image refusée : référence et réponse de Docker affichées" 1 "^Cannot download the image reg\.example\.org/hangar/hangar-backend@sha256:abc of Hangar 1\.1\.0: Error response from daemon: .*no such host\. .*--registry" -- tirer ""
+echec_pg() { HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; REL_IMG_BACKEND=b REL_IMG_FRONTEND=f REL_IMG_POSTGRES=docker.io/library/postgres@sha256:abc REL_IMG_PROXY=p; PULL_REF=$REL_IMG_POSTGRES PULL_ERROR="toomanyrequests"; pull_failure 1.1.0' _ "$I"; }
+attendu "PostgreSQL refusé : pas de renvoi à --registry, qui ne vaut que pour les images de Hangar (D-043)" 0 \
+  "^Cannot download the image docker\.io/library/postgres@sha256:abc of Hangar 1\.1\.0: toomanyrequests\. Check that this machine reaches the registry and trusts its certificate\.$" -- echec_pg
 attendu "rien posé : « Nothing was installed. »" 1 "Nothing was installed\.$" -- tirer ""
 attendu "Docker posé : « Docker 28.0.1 was installed and is kept; Hangar was not installed. »" 1 "Docker 28\.0\.1 was installed and is kept; Hangar was not installed\.$" -- tirer 28.0.1
 attendu "action token connue (aide)" 0 "token +Show the setup token again" -- bash "$I" help
@@ -228,7 +262,7 @@ attendu "--site-url invalide refusée" 1 "--site-url : adresse invalide" -- "$P/
 attendu "--site-url avec une ancre refusée" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/#x'
 attendu "--site-url avec « & » refusée (remplacement de sed)" 1 "--site-url : adresse invalide" -- "$P/installeur.sh" 2.0.2 --sortie "$T/pub/2.0.2" --site-url 'https://x.example.org/?a&b'
 ( cd "$T/pub/2.0.0" && sha256sum -c --quiet install.sh.sha256 ) && bon "somme SHA-256 de l'installeur juste" || faux "somme fausse"
-printf '{"backend": {"reference": "reg.example.org/hangar/hangar-backend:2.0.0", "digest": "%s"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:2.0.0", "digest": "%s"}, "postgres": {"reference": "reg.example.org/hangar/postgres:17.5", "digest": "%s"}, "proxy": {"reference": "reg.example.org/hangar/proxy:1.28.0", "digest": "%s"}}' \
+printf '{"backend": {"reference": "reg.example.org/hangar/hangar-backend:2.0.0", "digest": "%s"}, "frontend": {"reference": "reg.example.org/hangar/hangar-frontend:2.0.0", "digest": "%s"}, "postgres": {"reference": "docker.io/library/postgres:17.5", "digest": "%s"}, "proxy": {"reference": "docker.io/library/nginx:1.28.0", "digest": "%s"}}' \
   "$(dg 11)" "$(dg 12)" "$(dg 13)" "$(dg 14)" > "$T/pub/2.0.0/images.json"
 ajout=(--fichier "$T/pub/versions.json" --version 2.0.0 --images "$T/pub/2.0.0/images.json" --installeur-url https://site.example.org/releases/2.0.0/install.sh
        --installeur-sha256 "$(cut -d' ' -f1 "$T/pub/2.0.0/install.sh.sha256")" --notes https://site.example.org/releases/2.0.0 --date 2026-12-22)

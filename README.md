@@ -108,10 +108,12 @@ l'état revient dans `update/status.json` (contrat `admin.yaml`, `UpdateRequestF
 
 Les étapes sont des scripts appelés à l'identique par le workflow GitHub Actions (`.github/workflows/release.yml`, lancé par
 une étiquette `vX.Y.Z` ; rien n'est envoyé tant que la variable de dépôt `HANGAR_PUBLIER` ne vaut pas `oui`) et par l'essai
-local. Destinations : images `ghcr.io/tgouverneur/hangar/hangar-backend`, `…/hangar-frontend` (et `postgres`, `proxy`
-recopiés), chart `oci://ghcr.io/tgouverneur/charts/hangar`, signés par cosign sans clé, avec attestations de provenance
+local. Destinations : images `ghcr.io/tgouverneur/hangar/hangar-backend`, `…/hangar-frontend` et chart
+`oci://ghcr.io/tgouverneur/charts/hangar`, signés par cosign sans clé, avec attestations de provenance
 (`gh attestation verify`) ; `install.sh`, sa somme et les SBOM (SPDX) dans la GitHub Release `vX.Y.Z` ; site et fichier
-des versions sur GitHub Pages, <https://hangar.espix.net/> (`/releases/versions.json`).
+des versions sur GitHub Pages, <https://hangar.espix.net/> (`/releases/versions.json`). PostgreSQL et nginx (pile de la VM) ne sont
+pas publiés : le fichier des versions nomme les images officielles de Docker Hub, figées par l'empreinte de leur index
+(D-043).
 
 Vérifier une image publiée :
 
@@ -125,7 +127,7 @@ gh attestation verify oci://ghcr.io/tgouverneur/hangar/hangar-backend:<X.Y.Z> --
 
 | Étape | Script | Produit |
 |---|---|---|
-| images | `publication/images.sh <v> --registre r --sortie d` | images serveur et écrans (amd64 et arm64 en CI), PostgreSQL et nginx recopiés ; `images.json` (références et empreintes) |
+| images | `publication/images.sh <v> --registre r --sortie d` | images serveur et écrans (amd64 et arm64 en CI) ; empreintes des images officielles de PostgreSQL et nginx relevées sur Docker Hub, rien de poussé (D-043) ; `images.json` (références et empreintes) |
 | chart | `publication/chart.sh <v> --registre r --sortie d` | chart Helm en OCI (passe la main à `outils/publication-chart.sh` : lint, somme, garde D-034) ; empreinte OCI dans `hangar-<v>.oci-digest` |
 | installeur | `publication/installeur.sh <v> --sortie d [--versions-url u] [--site-url u]` | `install.sh` marqué de sa version et des adresses du site, `install.sh.sha256` |
 | fichier des versions | `publication/fichier-versions.sh ajouter … \| verifier f` | `versions.json` (`publication/versions.schema.json`) |

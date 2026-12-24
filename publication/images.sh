@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Étape « images » de la publication (RG-INSTALLATION-033) : construit les images du serveur et des écrans pour la version,
-# les pousse dans le registre, y recopie PostgreSQL et nginx (proxy de la VM), et relève les empreintes.
+# les pousse dans le registre et relève leurs empreintes ; relève aussi l'empreinte des images officielles de PostgreSQL et
+# de nginx (proxy de la VM) sur Docker Hub, sans rien pousser (D-043, RG-INSTALLATION-031).
 #
 #   publication/images.sh <X.Y.Z> --registre <hôte[:port][/chemin]> --sortie <dossier>
 #                         [--registre-public <hôte[:port][/chemin]>]
 #                         [--backend <dossier>] [--frontend <dossier>] [--plateformes local|linux/amd64,linux/arm64]
 #
-# Sortie : <dossier>/images.json : {"backend": {"reference": "<registre>/hangar/hangar-backend:<v>", "digest": "sha256:…"}, …}
+# Sortie : <dossier>/images.json : {"backend": {"reference": "<registre>/hangar/hangar-backend:<v>", "digest": "sha256:…"}, …,
+#   "postgres": {"reference": "docker.io/library/postgres:17.5", "digest": "sha256:…"}, "proxy": {"reference":
+#   "docker.io/library/nginx:<étiquette>", "digest": "sha256:…"}} ; l'empreinte des deux dernières est celle de l'index
+#   multi-plateforme publié par Docker Hub : l'installeur VM les tire par cette empreinte, de Docker Hub (D-043).
 # --registre-public : l'adresse du même registre vue des machines qui installent, écrite dans images.json (donc dans le
 # fichier des versions) à la place de --registre (essai local : on pousse sur 127.0.0.1:5000, une VM tire de 10.0.2.2:5000).
 # Le serveur est construit à la version publiée (--build-arg HANGAR_VERSION) : son journal et « About » l'annoncent.
@@ -61,31 +65,34 @@ construire() { # <nom> <contexte> [build-arg…]
   REF[$nom]="$ref"
 }
 
-recopier() { # <nom> <image source> <étiquette>
-  local nom="$1" src="$2" ref="$REGISTRE/hangar/$1:$3"
-  info "$nom : recopie de $src vers $ref"
-  if [[ "$PLATEFORMES" == local ]]; then
-    docker pull -q "$src" >/dev/null
-    docker tag "$src" "$ref"
-    docker push -q "$ref" >/dev/null
-    DIGEST[$nom]="$(empreinte_poussee "$ref")"
-  else
-    docker buildx imagetools create -t "$ref" "$src" >/dev/null
-    DIGEST[$nom]="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["digest"])')"
-  fi
-  [[ "${DIGEST[$nom]}" =~ ^sha256:[0-9a-f]{64}$ ]] || echec "$nom : empreinte introuvable après l'envoi"
+officielle() { # <image[:étiquette]> : référence complète sur Docker Hub (postgres:17.5 → docker.io/library/postgres:17.5)
+  local r="$1" premier="${1%%/*}"
+  if [[ "$r" != */* ]]; then r="docker.io/library/$r"
+  elif [[ "$premier" != *.* && "$premier" != *:* && "$premier" != localhost ]]; then r="docker.io/$r"; fi
+  printf '%s\n' "$r"
+}
+
+relever() { # <nom> <image officielle avec étiquette> : empreinte de l'index multi-plateforme, rien n'est tiré ni poussé
+  local nom="$1" ref; ref="$(officielle "$2")"
+  [[ "${ref##*/}" == *:* && "$ref" != *@* ]] || echec "$nom : $ref sans étiquette, ou déjà figée par empreinte"
+  info "$nom : empreinte de $ref (index officiel, rien n'est poussé)"
+  DIGEST[$nom]="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref" \
+    | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["digest"])')" || DIGEST[$nom]=""
+  [[ "${DIGEST[$nom]}" =~ ^sha256:[0-9a-f]{64}$ ]] || echec "$nom : empreinte de $ref introuvable"
   REF[$nom]="$ref"
 }
 
+# Les empreintes de Docker Hub d'abord : un échec arrête avant les constructions.
+relever postgres "$IMG_POSTGRES_VM"
+relever proxy "$IMG_PROXY_VM"
 construire backend "$BACKEND" --build-arg "HANGAR_REVISION=$(git -C "$BACKEND" rev-parse HEAD 2>/dev/null || echo UNKNOWN)" \
   --build-arg "HANGAR_VERSION=$version"
 construire frontend "$FRONTEND"
-recopier postgres "$IMG_POSTGRES_VM" "${IMG_POSTGRES_VM##*:}"
-recopier proxy "$IMG_PROXY_VM" "${IMG_PROXY_VM##*:}"
 
-# Références écrites : celles du registre public quand il est donné (mêmes chemins, mêmes empreintes).
+# Références écrites : celles du registre public quand il est donné (mêmes chemins, mêmes empreintes) ; PostgreSQL et
+# nginx gardent leur adresse sur Docker Hub.
 if [[ -n "$PUBLIC" ]]; then
-  for n in backend frontend postgres proxy; do REF[$n]="$PUBLIC${REF[$n]#"$REGISTRE"}"; done
+  for n in backend frontend; do REF[$n]="$PUBLIC${REF[$n]#"$REGISTRE"}"; done
 fi
 python3 -I - "$SORTIE/images.json" \
   backend "${REF[backend]}" "${DIGEST[backend]}" frontend "${REF[frontend]}" "${DIGEST[frontend]}" \
@@ -95,4 +102,4 @@ a = sys.argv[2:]
 d = {a[i]: {"reference": a[i + 1], "digest": a[i + 2]} for i in range(0, len(a), 3)}
 json.dump(d, open(sys.argv[1], "w"), indent=2)
 PY
-ok "images de $version poussées dans $REGISTRE${PUBLIC:+ (écrites sous $PUBLIC)} ; empreintes dans $SORTIE/images.json"
+ok "images de $version poussées dans $REGISTRE${PUBLIC:+ (écrites sous $PUBLIC)}, PostgreSQL et nginx de Docker Hub ; empreintes dans $SORTIE/images.json"

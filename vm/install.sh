@@ -108,9 +108,10 @@ Options:
   --version <X.Y.Z>         Version to install (default: latest stable version)
   --to <X.Y.Z>              update: version to update to (default: latest stable version)
   --registry <host[:port]/path>
-                            Where the images are: <registry>/hangar-backend, <registry>/hangar-frontend,
-                            <registry>/postgres and <registry>/proxy (default: as in the versions file).
-                            Same value as image.registry of the Helm chart, e.g. registry.example.org/hangar
+                            Where the Hangar images are: <registry>/hangar-backend and <registry>/hangar-frontend
+                            (default: as in the versions file). Same value as image.registry of the Helm chart,
+                            e.g. registry.example.org/hangar. PostgreSQL and nginx always come from the address
+                            the versions file gives (Docker Hub for the public releases).
   --versions-url <url>      Address of the versions file
   --proxy <url>             Outgoing HTTP proxy for the installer and for Hangar
   --timeout <seconds>       How long the installation waits for Hangar to be healthy (default: 1800; kept)
@@ -372,8 +373,9 @@ for name in ("backend", "frontend", "postgres", "proxy"):
         fail(f"The versions file has no image '{name}' with a sha256 digest for {target}.")
     ref = i["reference"]
     repo = ref.rsplit(":", 1)[0] if ":" in ref.rsplit("/", 1)[-1] else ref
-    if registry:
-        # --registry : ce qui précède le nom de l'image (hangar-backend…), comme image.registry du chart.
+    if registry and name in ("backend", "frontend"):
+        # --registry : ce qui précède le nom de l'image (hangar-backend…), comme image.registry du chart. PostgreSQL et
+        # nginx sont les images officielles nommées par le fichier des versions, quelle que soit leur source.
         repo = registry.rstrip("/") + "/" + repo.rsplit("/", 1)[-1]
     if not re.match(r"^[A-Za-z0-9._:/-]+$", repo):
         fail(f"Invalid image reference in the versions file: {ref}")
@@ -424,9 +426,11 @@ pull_images() {
 }
 
 # Le refus d'une image : la référence fautive, la réponse de Docker et quoi faire.
-pull_failure() { # <version>
-  printf 'Cannot download the image %s of Hangar %s: %s. Check that this machine reaches the registry and trusts its certificate, or give the registry that holds the images with --registry <host[:port]/path>.' \
-    "$PULL_REF" "$1" "${PULL_ERROR:-no answer}"
+pull_failure() { # <version> ; --registry ne vaut que pour les images de Hangar
+  local hint=" or give the registry that holds the images with --registry <host[:port]/path>"
+  [[ $PULL_REF == "$REL_IMG_POSTGRES" || $PULL_REF == "$REL_IMG_PROXY" ]] && hint=""
+  printf 'Cannot download the image %s of Hangar %s: %s. Check that this machine reaches the registry and trusts its certificate%s.' \
+    "$PULL_REF" "$1" "${PULL_ERROR:-no answer}" "$hint"
 }
 
 # Installeur de la version visée, contrôlé par sa somme (installer.url, installer.sha256).
