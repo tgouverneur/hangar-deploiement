@@ -2,7 +2,9 @@
 // suivi du nom du nœud, dans outbound-request.log de l'instance qui l'a faite. Un dépôt proxy lit un dépôt hosted de la pile
 // (http://backend-1:8080) ; les lectures passent par le répartiteur jusqu'à ce que les deux instances aient fait au moins une
 // requête sortante ; chaque ligne porte le nom de son instance, jamais celui de l'autre. Vérification SOCLE (rattrapage F,
-// 2026-12-22).
+// 2026-12-22). Le répartiteur tourne sans affinité (tourniquet) : un tour de quatre requêtes (envoi, lecture, deux journaux)
+// envoyait toujours la lecture à la même instance quand rien d'autre ne passait (rejeu sur pile neuve, finitions 0.1.0) ;
+// une requête de plus, un tour sur deux, fait alterner l'instance qui lit.
 import { api, expect, test, unique } from '../aide-ecrans';
 import { UTILISATEUR, MOT_DE_PASSE } from '../aide-ecrans';
 
@@ -25,6 +27,7 @@ test('Journal des requêtes sortantes de chaque instance', async () => {
   const vus = new Map<string, string[]>();
   for (let n = 0; n < 24 && vus.size < 2; n++) {
     const f = `f${n}.txt`;
+    if (n % 2) expect((await ctx.get('/api/v1/session')).status()).toBe(200);
     expect((await ctx.put(`/repository/${h}/${f}`, { headers: auth, data: `sortant ${n}` })).status()).toBe(201);
     const r = await ctx.get(`/repository/${p}/${f}`, { headers: auth });
     expect(r.status()).toBe(200);

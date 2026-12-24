@@ -19,13 +19,36 @@ Le gel est levé quoi qu'il arrive ; l'entrée d'essai éventuellement restée e
 """
 import base64, json, os, subprocess, sys, time, urllib.parse, urllib.request, urllib.error, uuid
 
+
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument (même règle que stockage-rf.py, securite-rf.py).
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')
+        for nom in ('.env', '.env.example'):
+            try:
+                for ligne in open(os.path.join(racine, nom), encoding='utf-8'):
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+            except OSError:
+                pass
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
 BASE, P, PROJET = sys.argv[1].rstrip('/'), sys.argv[2], sys.argv[3]
+COMPTE, P = compte_admin(P)
 TYPE = 'blobstore.metrics.reconcile'
 CONTROLE = 'Pending upgrade tasks'
 PREFIXE = 'essai-file-maj-'
 CACHE_MAX = 5 * 60 + 15 + 60  # cache du contrôle (5 min), publication (15 s), marge
 ok = ko = 0
-basic = {'Authorization': 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode(), 'Accept': 'application/json'}
+basic = {'Authorization': 'Basic ' + base64.b64encode(f'{COMPTE}:{P}'.encode()).decode(), 'Accept': 'application/json'}
 
 
 def env(cle, defaut):

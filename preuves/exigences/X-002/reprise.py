@@ -7,13 +7,36 @@ Une tâche qui demande la reprise (déplacement d'un dépôt de 1 000 fichiers) 
 signe de vie depuis 30 s) et la relance une fois (source « recovery ») ; elle finit « succeeded », tous les fichiers sont
 lisibles. L'instance tuée est relancée ensuite ; la session de l'administrateur est gardée tout du long.
 """
-import base64, json, subprocess, sys, time, urllib.parse, urllib.request, urllib.error, uuid
+import base64, json, os, subprocess, sys, time, urllib.parse, urllib.request, urllib.error, uuid
 from concurrent.futures import ThreadPoolExecutor
 
+
+# Compte administrateur de la pile (RG-SECURITE-151, X-014) : celui de la démonstration (.env : HANGAR_DEMO_UTILISATEUR,
+# HANGAR_DEMO_MOT_DE_PASSE), qu'une pile neuve crée au setup ; une pile d'avant X-014 garde « admin » et le mot de passe
+# donné en argument (même règle que stockage-rf.py, securite-rf.py).
+def compte_admin(mdp):
+    """(nom, mot de passe) de l'administrateur de la pile."""
+    def lire(cle):
+        v = os.environ.get(cle)
+        if v:
+            return v
+        racine = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')
+        for nom in ('.env', '.env.example'):
+            try:
+                for ligne in open(os.path.join(racine, nom), encoding='utf-8'):
+                    if ligne.startswith(cle + '='):
+                        return ligne.split('=', 1)[1].strip()
+            except OSError:
+                pass
+        return None
+    nom, secret = lire('HANGAR_DEMO_UTILISATEUR'), lire('HANGAR_DEMO_MOT_DE_PASSE')
+    return (nom, secret) if nom and secret else ('admin', mdp)
+
 BASE, P, PROJET = sys.argv[1], sys.argv[2], sys.argv[3]
+COMPTE, P = compte_admin(P)
 ok = ko = 0
 cookies = {}
-basic = {'Authorization': 'Basic ' + base64.b64encode(f'admin:{P}'.encode()).decode()}
+basic = {'Authorization': 'Basic ' + base64.b64encode(f'{COMPTE}:{P}'.encode()).decode()}
 
 
 def verifie(cond, texte):
@@ -54,7 +77,7 @@ def req(m, path, body=None, brut=None, entetes=None, garder=True):
 
 
 req('GET', '/api/v1/session')
-assert req('POST', '/api/v1/session', {'username': 'admin', 'password': P})[0] == 200
+assert req('POST', '/api/v1/session', {'username': COMPTE, 'password': P})[0] == 200
 nom = 'x002-reprise-' + uuid.uuid4().hex[:8]
 verifie(req('POST', '/api/v1/storages', {'kind': 'file', 'name': nom, 'usageAlert': None, 'file': {'path': nom}})[0] == 201,
         f'stockage {nom} créé')
