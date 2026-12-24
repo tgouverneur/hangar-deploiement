@@ -73,7 +73,7 @@ values.schema.json checks the types; these checks give the reason.
 */}}
 {{- define "hangar.validate" -}}
 {{- if not .Values.image.registry -}}
-{{- fail "Set image.registry: no public registry is configured yet." -}}
+{{- fail "Set image.registry: the registry that holds the Hangar images." -}}
 {{- end -}}
 {{- if hasKey .Values.database "password" -}}
 {{- fail "Put the database password in a Secret and set database.existingSecret." -}}

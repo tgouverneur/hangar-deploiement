@@ -10,8 +10,9 @@ storage and no ingress controller.
 - An S3 bucket (AWS S3 or any S3-compatible service), or a `ReadWriteMany` storage class.
 - An ingress controller. HTTPS is handled in front of Hangar, by the Ingress certificate (cert-manager, for example):
   Hangar does not manage certificates on Kubernetes.
-- The Hangar images in a registry your cluster can pull from. `image.registry` is the part of the image address before
-  the image name: for `registry.example.org/hangar/hangar-backend:<version>`, it is `registry.example.org/hangar`.
+- Access from your cluster to the Hangar images, published at `ghcr.io/tgouverneur/hangar` (the default of
+  `image.registry`), or a mirror of them. `image.registry` is the part of the image address before the image name: for
+  `registry.example.org/hangar/hangar-backend:<version>`, it is `registry.example.org/hangar`.
 
 Create the Secrets first:
 
@@ -25,8 +26,6 @@ kubectl -n hangar create secret generic hangar-s3 --from-literal=accessKey='<acc
 
 ```yaml
 # values.yaml
-image:
-  registry: registry.example.org/hangar
 database:
   host: postgres.example.org
   existingSecret: hangar-db
@@ -48,7 +47,7 @@ ingress:
 ```
 
 ```sh
-helm install hangar oci://<registry>/charts/hangar --version <version> -n hangar -f values.yaml --wait
+helm install hangar oci://ghcr.io/tgouverneur/charts/hangar --version <version> -n hangar -f values.yaml --wait
 ```
 
 The notes printed at the end give the address and the command that reads the setup token from the server logs. Open
@@ -64,7 +63,7 @@ helm test hangar -n hangar --hide-notes    # ends with "Phase: Succeeded"
 
 | Value | Default | Meaning |
 |---|---|---|
-| `image.registry` | (required) | Registry holding `hangar-backend` and `hangar-frontend` |
+| `image.registry` | `ghcr.io/tgouverneur/hangar` | Registry holding `hangar-backend` and `hangar-frontend` |
 | `image.backend.tag`, `image.frontend.tag` | chart `appVersion` | Image versions |
 | `database.host`, `port`, `name`, `user` | (required), 5432, `hangar`, `hangar` | PostgreSQL 17+ |
 | `database.existingSecret` | (required) | Secret with the key `password`. A password written in the values is refused |
@@ -90,7 +89,7 @@ A newer Hangar migrates the database, and an older one refuses to start on a mig
 first, then:
 
 ```sh
-helm upgrade hangar oci://<registry>/charts/hangar --version <new version> -n hangar -f values.yaml --wait
+helm upgrade hangar oci://ghcr.io/tgouverneur/charts/hangar --version <new version> -n hangar -f values.yaml --wait
 ```
 
 Replicas are replaced one at a time, without losing requests. To go back after a migration, restore the database backup,

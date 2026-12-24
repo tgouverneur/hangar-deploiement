@@ -5,7 +5,8 @@
 #   publication/installeur.sh <X.Y.Z> --sortie <dossier> [--versions-url <url>] [--site-url <url>]
 #
 # Sortie : <dossier>/install.sh, <dossier>/install.sh.sha256 (« <somme>  install.sh », lisible par sha256sum -c).
-# --versions-url vide (défaut) : l'installeur exige --versions-url, le domaine du site n'étant pas décidé (D-030, D-034).
+# --versions-url vide (défaut) : l'installeur exige --versions-url. La publication donne
+# https://hangar.espix.net/releases/versions.json (D-040 ; variable HANGAR_SITE_URL du workflow).
 # --site-url : même valeur que HANGAR_SITE_URL de la construction du site ; vide (défaut) : les messages nomment la page
 # « Upgrade Hangar » de la documentation au lieu de son adresse.
 . "$(dirname "$0")/commun.sh"

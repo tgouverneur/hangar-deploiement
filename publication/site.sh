@@ -12,7 +12,8 @@
 # HANGAR_FRONTEND_DIR : les blocs générés des guides sont refaits depuis le chart et l'installeur de cette version, et la
 # construction échoue s'ils manquent : HANGAR_SITE_STRICT=1), l'installeur et le fichier des versions de cette publication
 # (HANGAR_PUBLICATION_DIR) et l'adresse du site (HANGAR_SITE_URL, --adresse-site, sinon SITE_URL de l'environnement).
-# Rien n'est publié ici : la mise en ligne (Pages) est une étape du workflow, coupée (D-034).
+# Rien n'est publié ici : la mise en ligne (GitHub Pages, https://hangar.espix.net) est le job « pages » du workflow,
+# seulement avec HANGAR_PUBLIER=oui (D-040).
 . "$(dirname "$0")/commun.sh"
 
 version="${1:-}"; shift || true

@@ -1,15 +1,17 @@
 # hangar-deploiement
 
 La pile Hangar en local (X-005) et les outils du projet. Prérequis sur le poste : **Docker** (avec `docker compose` v2),
-**git**, **curl**, **python3**, et l'accès SSH au GitLab du projet. Ni Java, ni Maven, ni Node : tout se construit dans Docker.
+**git**, **curl**, **python3**. Ni Java, ni Maven, ni Node : tout se construit dans Docker.
 
 ## Installer
 
 ```sh
-git clone -b main ssh://git@git.espix.net:2222/civadis/hangar/hangar-deploiement.git
+git clone -b main https://github.com/tgouverneur/hangar-deploiement.git
 cd hangar-deploiement
-outils/installer.sh
+HANGAR_GIT_BASE=https://github.com/tgouverneur outils/installer.sh
 ```
+
+`HANGAR_GIT_BASE` : d'où `installer.sh` et `espace-de-lot.sh` clonent les autres dépôts (`<base>/hangar-backend.git`…).
 
 `installer.sh` crée `.env` depuis `.env.example`, clone `hangar-backend` et `hangar-frontend` à côté s'ils manquent (ou les
 met à jour), contrôle l'isolement, refuse une base PostgreSQL d'une autre version, construit, lance et vérifie la santé.
@@ -81,7 +83,7 @@ PostgreSQL et S3 de l'exploitant (Secrets), jeton de setup dans les journaux des
 |---|---|
 | contrôle sans cluster (rendu, refus avec le message de la règle) | `tests/chart.sh` (joué par `outils/controler.sh deploiement`) |
 | essai sur kind (installation, test, mise à jour sous lectures continues, échec et retour arrière, désinstallation) | `outils/verrou.sh executer pile-2 --attente 3600 -- outils/essai-chart-kind.sh` (outils dans `<racine>/.outils/`) |
-| paquet du chart et envoi OCI (étape du pipeline de publication) | `outils/publication-chart.sh <X.Y.Z> [--registre oci://…]` : registre local permis, tout autre seulement avec `HANGAR_PUBLIER=oui` (D-034 : jamais posé) |
+| paquet du chart et envoi OCI (étape du pipeline de publication) | `outils/publication-chart.sh <X.Y.Z> [--registre oci://…]` : registre local permis, tout autre seulement avec `HANGAR_PUBLIER=oui` (posé par le workflow de publication seulement) |
 
 ## Installer Hangar sur une VM (`vm/`, X-012, X-014, X-017)
 
@@ -102,16 +104,30 @@ Sur la VM : `/opt/hangar` (versions, liens `current` et `previous`, proxy), `/et
 La mise à jour demandée depuis l'écran Updates passe par `update/request.json`, pris par l'unité `hangar-update.path` ;
 l'état revient dans `update/status.json` (contrat `admin.yaml`, `UpdateRequestFile`, `UpdateStatusFile`).
 
-## Publier une version (`publication/`, X-016, D-034 : rien n'est publié)
+## Publier une version (`publication/`, X-016, D-040, D-041)
 
-Les étapes sont des scripts appelés à l'identique par le workflow GitHub Actions (`.github/workflows/release.yml`, écrit,
-inactif tant que la variable `HANGAR_PUBLIER` ne vaut pas `oui`) et par l'essai local :
+Les étapes sont des scripts appelés à l'identique par le workflow GitHub Actions (`.github/workflows/release.yml`, lancé par
+une étiquette `vX.Y.Z` ; rien n'est envoyé tant que la variable de dépôt `HANGAR_PUBLIER` ne vaut pas `oui`) et par l'essai
+local. Destinations : images `ghcr.io/tgouverneur/hangar/hangar-backend`, `…/hangar-frontend` (et `postgres`, `proxy`
+recopiés), chart `oci://ghcr.io/tgouverneur/charts/hangar`, signés par cosign sans clé, avec attestations de provenance
+(`gh attestation verify`) ; `install.sh`, sa somme et les SBOM (SPDX) dans la GitHub Release `vX.Y.Z` ; site et fichier
+des versions sur GitHub Pages, <https://hangar.espix.net/> (`/releases/versions.json`).
+
+Vérifier une image publiée :
+
+```sh
+cosign verify ghcr.io/tgouverneur/hangar/hangar-backend:<X.Y.Z> \
+  --certificate-identity-regexp '^https://github.com/tgouverneur/hangar-deploiement/.github/workflows/release.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://ghcr.io/tgouverneur/hangar/hangar-backend:<X.Y.Z> --owner tgouverneur
+```
+
 
 | Étape | Script | Produit |
 |---|---|---|
 | images | `publication/images.sh <v> --registre r --sortie d` | images serveur et écrans (amd64 et arm64 en CI), PostgreSQL et nginx recopiés ; `images.json` (références et empreintes) |
-| chart | `publication/chart.sh <v> --registre r --sortie d` | chart Helm en OCI (passe la main à `outils/publication-chart.sh` : lint, somme, garde D-034) |
-| installeur | `publication/installeur.sh <v> --sortie d [--versions-url u]` | `install.sh` marqué de sa version, `install.sh.sha256` |
+| chart | `publication/chart.sh <v> --registre r --sortie d` | chart Helm en OCI (passe la main à `outils/publication-chart.sh` : lint, somme, garde D-034) ; empreinte OCI dans `hangar-<v>.oci-digest` |
+| installeur | `publication/installeur.sh <v> --sortie d [--versions-url u] [--site-url u]` | `install.sh` marqué de sa version et des adresses du site, `install.sh.sha256` |
 | fichier des versions | `publication/fichier-versions.sh ajouter … \| verifier f` | `versions.json` (`publication/versions.schema.json`) |
 | site | `publication/site.sh <v> --sortie d --publication d --versions f` | site construit, avec `/install.sh` et `/releases/` |
 

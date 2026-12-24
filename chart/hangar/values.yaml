@@ -4,10 +4,11 @@
 
 image:
   # Where the images are, without the image name: the images are <registry>/hangar-backend:<version> and
-  # <registry>/hangar-frontend:<version>. Required (no public registry yet). Example: registry.example.org/hangar
-  # This is not the address of the chart (oci://<host>/charts/hangar): both are given in the versions file.
+  # <registry>/hangar-frontend:<version>. The default is where Hangar publishes its images; set your own registry
+  # (a mirror, for example registry.example.org/hangar) if your cluster cannot reach ghcr.io.
+  # This is not the address of the chart (oci://ghcr.io/tgouverneur/charts/hangar): both are given in the versions file.
   # A registry with a private certificate authority: the nodes' container runtime must trust it.
-  registry: ""
+  registry: ghcr.io/tgouverneur/hangar
   backend:
     repository: hangar-backend
     # Defaults to the chart's appVersion (the Hangar version).

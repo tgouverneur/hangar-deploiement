@@ -1,6 +1,6 @@
 # Fonctions communes des étapes de publication (X-016, RG-INSTALLATION-033, -034). À sourcer.
 # Chaque étape est un script de ce dossier, appelé à l'identique par le workflow GitHub Actions
-# (publication/github/release.yml, écrit, jamais poussé sur GitHub : D-034) et par l'essai local (outils/publication-locale.sh).
+# (.github/workflows/release.yml, sur GitHub : D-040, D-041) et par l'essai local (outils/publication-locale.sh).
 # shellcheck shell=bash disable=SC2034
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../outils" && pwd)/lib.sh"
 
@@ -18,7 +18,8 @@ registre_local() {
   [[ "$hote" == 127.* || "$hote" == localhost ]]
 }
 
-# D-034 : rien n'est publié vers l'extérieur sans le feu vert du commanditaire (HANGAR_PUBLIER=oui, comme outils/publication-chart.sh du lot Helm). Une étape qui
+# D-034, D-041 : rien n'est publié vers l'extérieur sans HANGAR_PUBLIER=oui (variable du dépôt GitHub, posée au feu vert de
+# publication ; comme outils/publication-chart.sh du lot Helm). Une étape qui
 # publierait s'arrête ici, sans erreur : « Publishing is disabled (D-034). ».
 garde_publication() { # <destination>
   if ! registre_local "$1" && [[ "${HANGAR_PUBLIER:-}" != "oui" ]]; then

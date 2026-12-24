@@ -1,10 +1,13 @@
-# Publication d'une version de Hangar (X-016, RG-INSTALLATION-033). Écrit pour GitHub Actions ; PAS ENCORE PUBLIÉ (D-034) :
-# ce dépôt n'est pas sur GitHub, et même là, chaque étape qui enverrait quelque chose à l'extérieur s'arrête sur
-# « Publishing is disabled (D-034). » tant que la variable de dépôt HANGAR_PUBLIER ne vaut pas « oui » (feu vert du commanditaire).
+# Publication d'une version de Hangar (X-016, RG-INSTALLATION-033 ; D-040, D-041). Dépôts publics du compte GitHub
+# tgouverneur. Chaque étape qui envoie quelque chose à l'extérieur ne tourne que si la variable de dépôt HANGAR_PUBLIER
+# vaut « oui » ; sinon le workflow construit et s'arrête sur « Publishing is disabled (D-034). ».
 # Les étapes sont les scripts de publication/, joués à l'identique par l'essai local : outils/publication-locale.sh <X.Y.Z>.
 #
 # Déclenché par une étiquette vX.Y.Z de ce dépôt ; hangar-backend, hangar-frontend et hangar-site sont pris à la même
-# étiquette. Registre : ghcr.io/<organisation> (à décider, D-034) ; site : GitHub Pages (domaine à décider, D-030).
+# étiquette. Images et chart OCI : ghcr.io/<propriétaire du dépôt> (ghcr.io/tgouverneur/hangar/hangar-backend…,
+# oci://ghcr.io/tgouverneur/charts/hangar), signés par cosign sans clé (identité de ce workflow), avec attestations de
+# provenance et SBOM. install.sh, sa somme et les SBOM : GitHub Release vX.Y.Z. Site et fichier des versions : GitHub
+# Pages de ce dépôt, au domaine de la variable HANGAR_SITE_URL (défaut https://hangar.espix.net).
 name: release
 
 on:
@@ -21,14 +24,16 @@ concurrency:
 env:
   HANGAR_PUBLIER: ${{ vars.HANGAR_PUBLIER }}
   REGISTRE: ghcr.io/${{ github.repository_owner }}
-  SITE_URL: ${{ vars.HANGAR_SITE_URL }}
+  SITE_URL: ${{ vars.HANGAR_SITE_URL || 'https://hangar.espix.net' }}
 
 jobs:
   release:
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
-      packages: write
+      contents: write       # GitHub Release
+      packages: write       # images et chart sur ghcr.io
+      id-token: write       # cosign sans clé, attestations
+      attestations: write   # attestations de provenance
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -64,7 +69,12 @@ jobs:
 
       - name: Registry login
         if: env.HANGAR_PUBLIER == 'oui'
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        env:
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$SITE_URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "HANGAR_SITE_URL: https://<host> expected" >&2; exit 1; }
+          printf '%s' "$JETON" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          printf '%s' "$JETON" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Images (amd64, arm64)
         working-directory: hangar-deploiement
@@ -82,6 +92,78 @@ jobs:
         run: >
           publication/chart.sh "${{ steps.version.outputs.version }}" --registre "$REGISTRE"
           --sortie "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
+
+      - name: Digests
+        id: digests
+        if: env.HANGAR_PUBLIER == 'oui'
+        run: |
+          P="$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
+          python3 -I - "$P/images.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          for nom, im in json.load(open(sys.argv[1])).items():
+              ref = im["reference"]
+              depot = ref.rsplit(":", 1)[0] if ":" in ref.rsplit("/", 1)[-1] else ref
+              print(f"{nom}_nom={depot}")
+              print(f"{nom}_digest={im['digest']}")
+          PY
+          d="$(cat "$P/hangar-${{ steps.version.outputs.version }}.oci-digest")"
+          [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "chart: OCI digest not found" >&2; exit 1; }
+          echo "chart_nom=$REGISTRE/charts/hangar" >> "$GITHUB_OUTPUT"
+          echo "chart_digest=$d" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@v3
+        if: env.HANGAR_PUBLIER == 'oui'
+
+      - name: Sign images and chart (cosign, keyless)
+        if: env.HANGAR_PUBLIER == 'oui'
+        env:
+          D: ${{ toJSON(steps.digests.outputs) }}
+        run: |
+          for n in backend frontend postgres proxy chart; do
+            ref="$(jq -r --arg n "$n" '.[$n + "_nom"] + "@" + .[$n + "_digest"]' <<<"$D")"
+            cosign sign --yes "$ref"
+          done
+
+      - name: Provenance (hangar-backend)
+        if: env.HANGAR_PUBLIER == 'oui'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.digests.outputs.backend_nom }}
+          subject-digest: ${{ steps.digests.outputs.backend_digest }}
+          push-to-registry: true
+      - name: Provenance (hangar-frontend)
+        if: env.HANGAR_PUBLIER == 'oui'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.digests.outputs.frontend_nom }}
+          subject-digest: ${{ steps.digests.outputs.frontend_digest }}
+          push-to-registry: true
+      - name: Provenance (chart)
+        if: env.HANGAR_PUBLIER == 'oui'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.digests.outputs.chart_nom }}
+          subject-digest: ${{ steps.digests.outputs.chart_digest }}
+          push-to-registry: true
+
+      - name: SBOM (hangar-backend)
+        if: env.HANGAR_PUBLIER == 'oui'
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.digests.outputs.backend_nom }}@${{ steps.digests.outputs.backend_digest }}
+          format: spdx-json
+          output-file: ${{ runner.temp }}/publication/${{ steps.version.outputs.version }}/hangar-backend-${{ steps.version.outputs.version }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: SBOM (hangar-frontend)
+        if: env.HANGAR_PUBLIER == 'oui'
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.digests.outputs.frontend_nom }}@${{ steps.digests.outputs.frontend_digest }}
+          format: spdx-json
+          output-file: ${{ runner.temp }}/publication/${{ steps.version.outputs.version }}/hangar-frontend-${{ steps.version.outputs.version }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
 
       - name: Installer
         working-directory: hangar-deploiement
@@ -129,6 +211,17 @@ jobs:
           --publication "$RUNNER_TEMP/publication/${{ steps.version.outputs.version }}"
           --versions "$RUNNER_TEMP/versions.json" --site "$GITHUB_WORKSPACE/hangar-site"
           --frontend "$GITHUB_WORKSPACE/hangar-frontend" --adresse-site "$SITE_URL"
+
+      - name: GitHub Release
+        if: env.HANGAR_PUBLIER == 'oui'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ${{ runner.temp }}/publication/${{ steps.version.outputs.version }}
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          gh release create "v$V" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Hangar $V" \
+            --notes "Release notes: $SITE_URL/releases/$V" \
+            install.sh install.sh.sha256 "hangar-backend-$V.spdx.json" "hangar-frontend-$V.spdx.json"
 
       - name: Publishing disabled
         if: env.HANGAR_PUBLIER != 'oui'

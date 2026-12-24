@@ -16,5 +16,5 @@ keywords:
   - helm
   - apt
 annotations:
-  # Installation guide: /install/kubernetes on the Hangar site (domain to be decided).
+  # Installation guide: https://hangar.espix.net/install/kubernetes
   hangar/guide: /install/kubernetes

@@ -29,9 +29,10 @@ umask 022
 
 # Posés par le pipeline de publication (publication/installeur.sh) ; « dev » dans le dépôt.
 HANGAR_INSTALLER_VERSION="dev"
-# Adresse par défaut du fichier des versions : vide tant que le domaine du site n'est pas décidé.
+# Adresse par défaut du fichier des versions : https://hangar.espix.net/releases/versions.json dans l'installeur publié ;
+# vide dans le dépôt (--versions-url obligatoire).
 DEFAULT_VERSIONS_URL=""
-# Adresse du site (renvois au guide de mise à jour) : vide tant que le domaine du site n'est pas décidé.
+# Adresse du site (renvois au guide de mise à jour) : https://hangar.espix.net dans l'installeur publié ; vide dans le dépôt.
 DEFAULT_SITE_URL=""
 
 CONF_DIR=/etc/hangar

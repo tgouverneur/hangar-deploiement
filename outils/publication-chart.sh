@@ -5,15 +5,15 @@
 #
 #   outils/publication-chart.sh <X.Y.Z> [--registre oci://<hôte>[:port]/<chemin>] [--sortie <dossier>] [--ca-file <ca.pem>]
 #
-# 1. contrôle le chart (helm lint, rendu avec des valeurs d'essai, refus attendu sans registre d'images) ;
+# 1. contrôle le chart (helm lint, rendu avec des valeurs d'essai, refus attendu avec un registre d'images vidé) ;
 # 2. l'empaquette : version du chart = appVersion = X.Y.Z -> <sortie>/hangar-X.Y.Z.tgz et sa somme SHA-256
 #    (défaut <racine>/.publication/X.Y.Z/) ;
 # 3. le pousse en OCI (helm push, RG-INSTALLATION-033) :
 #    - vers un registre local (127.0.0.1 ou localhost : l'essai) : toujours, en HTTP, ou en TLS avec --ca-file (registre
 #      d'essai de outils/publication-locale.sh) ;
 #    - vers tout autre registre : seulement si HANGAR_PUBLIER=oui ; sinon « Publishing is disabled (D-034). » et rien
-#      n'est poussé (code 0 : l'étape est coupée, pas en échec). Tant que le commanditaire n'a pas donné son feu vert,
-#      HANGAR_PUBLIER n'est posé nulle part.
+#      n'est poussé (code 0 : l'étape est coupée, pas en échec). HANGAR_PUBLIER n'est posé que par le workflow GitHub
+#      (variable du dépôt, feu vert D-041), jamais sur un poste.
 # Refus (code 1, rien d'écrit ni poussé) : version mal formée ; modifications non commitées sous chart/ ; version déjà
 # empaquetée dans la sortie ; chart en défaut.
 . "$(dirname "$0")/lib.sh"
@@ -58,8 +58,8 @@ helm_ lint "$travail/hangar" --strict \
   --set storage.s3.existingSecret=s3 --set ingress.host=hangar.example.org >/dev/null || echec "helm lint en défaut"
 ok "helm lint"
 sortie_rendu="$(helm_ template essai "$travail/hangar" --set database.host=db.example.org --set database.existingSecret=db \
-  --set storage.s3.existingSecret=s3 --set ingress.host=hangar.example.org 2>&1 >/dev/null || true)"
-grep -q "Set image.registry: no public registry is configured yet." <<<"$sortie_rendu" \
+  --set storage.s3.existingSecret=s3 --set ingress.host=hangar.example.org --set image.registry= 2>&1 >/dev/null || true)"
+grep -q "Set image.registry: the registry that holds the Hangar images." <<<"$sortie_rendu" \
   || echec "le chart se rend sans registre d'images, ou sans le message de RG-INSTALLATION-001"
 ok "sans registre d'images : refusé (RG-INSTALLATION-001)"
 
@@ -69,21 +69,30 @@ mv "$travail/hangar-$version.tgz" "$paquet"
 ( cd "$SORTIE" && sha256sum "hangar-$version.tgz" > "hangar-$version.tgz.sha256" )
 ok "paquet : $paquet ($(cut -c1-12 "$paquet.sha256")…)"
 
-# 3. Envoi OCI.
+# 3. Envoi OCI. L'empreinte du manifeste poussé (ligne « Digest: » de helm push) est écrite dans
+#    <sortie>/hangar-X.Y.Z.oci-digest : la signature et l'attestation de provenance de la CI la prennent là.
 [[ -n "$REGISTRE" ]] || { info "aucun registre donné : paquet seulement"; exit 0; }
 [[ "$REGISTRE" =~ ^oci://([^/]+)(/.*)?$ ]] || echec "registre mal formé : $REGISTRE (oci://hôte[:port]/chemin)"
 hote="${BASH_REMATCH[1]%%:*}"
+pousser() { # <options de helm push…> : pousse, montre la sortie de helm et relève l'empreinte
+  local journal
+  journal="$(helm_ push "$paquet" "$REGISTRE" "$@" 2>&1)" || { printf '%s\n' "$journal" >&2; return 1; }
+  printf '%s\n' "$journal" >&2
+  sed -n 's/^Digest: *\(sha256:[0-9a-f]\{64\}\).*$/\1/p' <<<"$journal" | head -1 > "$SORTIE/hangar-$version.oci-digest"
+  [[ -s "$SORTIE/hangar-$version.oci-digest" ]] || { rm -f "$SORTIE/hangar-$version.oci-digest"; info "empreinte OCI non relevée"; }
+  return 0
+}
 if [[ "$hote" == 127.0.0.1 || "$hote" == localhost ]]; then
   if [[ -n "$CA" ]]; then
     [[ -f "$CA" ]] || echec "certificat d'autorité introuvable : $CA"
-    helm_ push "$paquet" "$REGISTRE" --ca-file "$(cd "$(dirname "$CA")" && pwd)/$(basename "$CA")" \
+    pousser --ca-file "$(cd "$(dirname "$CA")" && pwd)/$(basename "$CA")" \
       || echec "helm push vers le registre local en défaut"
   else
-    helm_ push "$paquet" "$REGISTRE" --plain-http || echec "helm push vers le registre local en défaut"
+    pousser --plain-http || echec "helm push vers le registre local en défaut"
   fi
   ok "poussé vers le registre local $REGISTRE (essai)"
 elif [[ "${HANGAR_PUBLIER:-}" == oui ]]; then
-  helm_ push "$paquet" "$REGISTRE" || echec "helm push vers $REGISTRE en défaut"
+  pousser || echec "helm push vers $REGISTRE en défaut"
   ok "publié vers $REGISTRE"
 else
   info "Publishing is disabled (D-034). Nothing was pushed to $REGISTRE."

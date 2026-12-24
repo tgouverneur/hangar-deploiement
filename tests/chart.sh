@@ -108,8 +108,8 @@ grep -q "/api/v1/setup" <<<"$notes" && ok "notes : vérification par l'Ingress (
 grep -q -- "--hide-notes" <<<"$notes" && ok "notes : helm test --hide-notes (le résultat ne se perd pas dans les notes)" || { erreur "notes : helm test sans --hide-notes"; r=1; }
 
 # Refus avec le message de la règle.
-refuse "sans registre d'images (RG-INSTALLATION-001)" "Set image.registry: no public registry is configured yet." \
-  --set database.host=db --set database.existingSecret=db --set storage.s3.existingSecret=s3 --set ingress.host=h.example.org
+refuse "registre d'images vidé (RG-INSTALLATION-001)" "Set image.registry: the registry that holds the Hangar images." \
+  --set image.registry= --set database.host=db --set database.existingSecret=db --set storage.s3.existingSecret=s3 --set ingress.host=h.example.org
 refuse "mot de passe de la base en clair (RG-INSTALLATION-003)" \
   "Put the database password in a Secret and set database.existingSecret." "${B[@]}" --set database.password=essai-en-clair
 refuse "sans Secret de la base (RG-INSTALLATION-003)" \
@@ -121,6 +121,12 @@ refuse "sans nom d'hôte de l'Ingress (RG-INSTALLATION-006)" "Set ingress.host" 
 refuse "plus de 100 ports docker (RG-INSTALLATION-007)" "docker.portRange holds 100 ports at most." "${B[@]}" \
   --set docker.enabled=true --set docker.portRange=18000-18100
 refuse "valeur inconnue (schéma)" "Additional property" "${B[@]}" --set inconnue=1
+# Sans image.registry : les images publiées de Hangar (registre public par défaut, D-040).
+if sortie="$(helm_ template essai "$CHART" --set database.host=db.example.org --set database.existingSecret=hangar-db \
+     --set storage.s3.existingSecret=hangar-s3 --set ingress.host=hangar.example.org 2>&1)" \
+   && grep -qE "image: ghcr\.io/tgouverneur/hangar/hangar-(backend|frontend):0\.1\.0" <<<"$sortie"; then
+  ok "registre par défaut : ghcr.io/tgouverneur/hangar"
+else erreur "registre par défaut : images ghcr.io/tgouverneur/hangar absentes du rendu"; r=1; fi
 # Un seul serveur sur un volume ReadWriteOnce : permis.
 if helm_ template essai "$CHART" "${B[@]}" --set storage.type=file --set storage.file.accessMode=ReadWriteOnce \
      --set backend.replicas=1 >/dev/null 2>&1; then ok "une réplique sur ReadWriteOnce : acceptée"
