@@ -5,7 +5,7 @@
 #
 # --module M (D-024, D-025 ; répétable) : seulement les tests du module M et des modules qui dépendent de M (colonne
 # « Dépend de » de hangar-analysis/modules/MODULES.md ; --sans-dependants : M seul). Backend : les classes de test des
-# paquets be.civadis.hangar.<m> de ces modules, plus be.civadis.hangar.raccords (essais entre modules), par -Dtest
+# paquets net.espix.hangar.<m> de ces modules, plus net.espix.hangar.raccords (essais entre modules), par -Dtest
 # (compilation et contrôles de verify inchangés). Frontend : seul le projet racine (design-system/ et prototype/ ne
 # sont pas ceux d'un module), avec tous ses contrôles et construction, mais les tests unitaires limités (ng test --include)
 # à src/app/features/<m>/ (COQUILLE : core, shell, pages, shared, features/session et src/app/*.spec.ts) ; aucun dossier
@@ -52,10 +52,11 @@ if ((${#demandes[@]})); then
   info "contrôle limité (D-025) : ${demandes[*]} ; avec les dépendants : ${MODULES[*]}"
 fi
 
-# Classes de test du serveur pour les modules retenus (surefire -Dtest) : paquets be.civadis.hangar.<m>, plus raccords.
+# Classes de test du serveur pour les modules retenus (surefire -Dtest) : paquets net.espix.hangar.<m>, plus raccords.
+# Motif sans la racine du paquet (D-042) : une branche d'avant le renommage garde ses tests filtrés, au lieu d'aucun.
 tests_backend() {
   local m motifs=()
-  for m in "${MODULES[@]}" RACCORDS; do motifs+=("be/civadis/hangar/${m,,}/**/*Test"); done
+  for m in "${MODULES[@]}" RACCORDS; do motifs+=("**/hangar/${m,,}/**/*Test"); done
   (IFS=,; printf '%s' "${motifs[*]}")
 }
 # Dossiers des tests unitaires des écrans pour les modules retenus (ng test --include), relatifs au projet racine.

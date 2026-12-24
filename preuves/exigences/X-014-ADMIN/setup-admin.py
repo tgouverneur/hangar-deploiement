@@ -231,7 +231,7 @@ class Installation:
         construction = os.path.join(self.dossier, 'build-info.properties')
         with open(construction, 'w', encoding='utf-8') as f:
             f.write(f'build.version={VERSION_ESSAI}\nbuild.time=2026-11-02T10\\:00\\:00Z\nbuild.revision=x014a\n'
-                    'build.group=be.civadis.hangar\nbuild.artifact=hangar-backend\nbuild.name=hangar-backend\n')
+                    'build.group=net.espix.hangar\nbuild.artifact=hangar-backend\nbuild.name=hangar-backend\n')
         os.chmod(construction, 0o644)
         self.versions_demarrer()
         for i in range(1, n + 1):
