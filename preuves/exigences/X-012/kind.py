@@ -3,8 +3,8 @@ R-I-28 (ports docker : docker login, push et pull par le port de nœud, en HTTPS
 
 Publie une version d'essai par le pipeline local (images construites depuis les dépôts, chart empaqueté et figé par
 empreinte, D-044 : contrôlé par publication.py), puis joue outils/essai-chart-kind.sh avec ces images, sous le [verrou]
-pile-2 (le cluster kind compte comme une pile, D-024) : installation par étiquette et empreinte (celle sous laquelle les
-nœuds connaissent les images chargées, relais nginx compris), puis mises à jour par étiquette seule (chart du dépôt).
+pile-2 (le cluster kind compte comme une pile, D-024) : installation par étiquette et empreinte (celle du manifeste des
+images chargées, posée sur chaque nœud, relais nginx compris), puis mises à jour par étiquette seule (chart du dépôt).
 Arguments de rejouer-preuves.sh (base, mot de passe, projet) : non utilisés.
 """
 import os, sys

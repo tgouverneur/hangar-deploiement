@@ -131,11 +131,18 @@ fi
 controle "rien posé après le refus" test -z "$(kubectl -n "$NS" get deploy -l app.kubernetes.io/name=hangar -o name)"
 
 # 3. Installation (R-I-22), images tirées par étiquette et empreinte comme le chart publié (D-044) : l'empreinte est celle
-#    sous laquelle les nœuds connaissent l'image chargée (containerd). Les étapes suivantes reviennent à l'étiquette seule
+#    du manifeste de l'image chargée dans containerd. Les étapes suivantes reviennent à l'étiquette seule
 #    (valeurs sans empreinte : le chart du dépôt).
-empreinte_noeud() { # <image> : empreinte de l'image chargée, vue par containerd sur un nœud
-  docker exec "$CLUSTER-worker" crictl inspecti -o json "$1" 2>/dev/null \
-    | python3 -I -c 'import json,sys; print(next((r.split("@",1)[1] for r in json.load(sys.stdin)["status"]["repoDigests"]), ""))' 2>/dev/null
+empreinte_noeud() { # <image chargée> : empreinte de son manifeste dans containerd, posée sur chaque nœud comme nom
+  # <dépôt>@<empreinte> (kind load ne la pose pas : sans elle, une image demandée par empreinte serait tirée du registre)
+  local n dg="" d
+  for n in $(kind get nodes --name "$CLUSTER"); do
+    d="$(docker exec "$n" ctr -n k8s.io images ls "name==$1" 2>/dev/null | awk 'NR==2{print $3}')"
+    [[ "$d" =~ ^sha256:[0-9a-f]{64}$ && ( -z "$dg" || "$d" == "$dg" ) ]] || return 1
+    dg="$d"
+    docker exec "$n" ctr -n k8s.io images tag --force "$1" "${1%:*}@$dg" >/dev/null 2>&1 || return 1
+  done
+  printf '%s\n' "$dg"
 }
 DG_BACK="$(empreinte_noeud "essai.local/hangar/hangar-backend:$VERSION")"; DG_FRONT="$(empreinte_noeud "essai.local/hangar/hangar-frontend:$VERSION")"
 DG_RELAIS="$(empreinte_noeud "docker.io/library/$IMG_NGINX")"
