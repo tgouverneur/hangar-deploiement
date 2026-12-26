@@ -52,7 +52,6 @@ jobs:
         run: |
           # GitHub Pages names a deployment after the commit of this repository: a release on the same commit as the
           # previous one is reported deployed while the site keeps the old content (seen with 0.1.3).
-          git fetch -q --tags origin
           for t in $(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname); do
             [[ "$t" == "$GITHUB_REF_NAME" ]] && continue
             if [[ "$(git rev-list -n1 "$t")" == "$GITHUB_SHA" ]]; then
