@@ -12,7 +12,10 @@ storage and no ingress controller.
   Hangar does not manage certificates on Kubernetes.
 - Access from your cluster to the Hangar images, published at `ghcr.io/tgouverneur/hangar` (the default of
   `image.registry`), or a mirror of them. `image.registry` is the part of the image address before the image name: for
-  `registry.example.org/hangar/hangar-backend:<version>`, it is `registry.example.org/hangar`.
+  `registry.example.org/hangar/hangar-backend:<version>`, it is `registry.example.org/hangar`. The published chart
+  pulls each image by its tag and its sha256 digest (`image.backend.digest`, `image.frontend.digest`, and the nginx
+  image of `docker.relay.image`): a mirror keeps the digests. Set a digest to `""` to pull by tag only; a tag other
+  than the chart's version is pulled by tag.
 
 Create the Secrets first:
 

@@ -19,7 +19,8 @@
 #      compte par défaut ; le proxy sert le certificat téléversé ; fichier d'essai envoyé ;
 #   3. déjà installé → refus ; redémarrage de la machine → Hangar revient seul, fichier là ;
 #   4. update --to N+1 (install.conf d'avant le délai des mises à jour : 600 s) : sauvegarde, page de maintenance,
-#      migration, données gardées ; PostgreSQL d'une autre version majeure → refus avec le renvoi <site>/…#postgresql ;
+#      migration, données gardées ; update --to N+1 encore : « already up to date », code 0, rien changé ;
+#      PostgreSQL d'une autre version majeure → refus avec le renvoi <site>/…#postgresql ;
 #   5. demande déposée comme le serveur la dépose (uid 10001), vers N+2 jamais saine : prise par hangar-update.path,
 #      retour arrière automatique après le délai des mises à jour (120 s), status.json « rolled-back », base sans la
 #      migration de N+2 ;
@@ -260,6 +261,14 @@ controle "sauvegarde de $N (dump, configuration, manifeste)" \
 controle "page de maintenance vue pendant la mise à jour ($(dans grep -c maintenance /root/sonde.txt) fois), API 503" \
   dans bash -c "grep -q maintenance /root/sonde.txt && grep -q '^503' /root/sonde.txt"
 controle "migration de $N1 appliquée (table essai_maj_n1)" table essai_maj_n1
+# Déjà à jour (essai public 0.1.1) : update --to la version installée n'est pas un refus ; rien n'est changé.
+sauvegardes_avant=$(dans bash -c 'ls -d /var/backups/hangar/*/ 2>/dev/null | wc -l')
+installeur ajour update --to "$N1" --yes
+controle "update --to $N1 (installée) : « Hangar $N1 is already up to date. », code $code" \
+  bash -c "[ $code -eq 0 ] && grep -qF 'Hangar $N1 is already up to date.' '$travail/ajour.txt' && ! grep -q 'Failed:' '$travail/ajour.txt'"
+sauvegardes_apres=$(dans bash -c 'ls -d /var/backups/hangar/*/ 2>/dev/null | wc -l')
+controle "déjà à jour : rien changé (version $(version_servie), sauvegardes $sauvegardes_avant → $sauvegardes_apres)" \
+  test "$(version_servie):$sauvegardes_apres" = "$N1:$sauvegardes_avant"
 controle "après la mise à jour : fichier d'essai là" test "$(fichier_200)" = 200
 controle "après la mise à jour : le compte nommé se connecte" test "$(connexion_200)" = 200
 

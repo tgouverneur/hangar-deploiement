@@ -6,6 +6,7 @@
 #   publication/chart.sh <X.Y.Z> --registre <hôte[:port]> --sortie <dossier> [--registre-public <hôte[:port]>]
 #   (--registre-public : l'adresse du registre vue des clusters, écrite dans chart.json ; comme pour images.sh)
 #
+# Le chart publié tire ses images par empreinte (D-044) : <dossier>/images.json de l'étape « images » est exigé.
 # Sortie : <dossier>/hangar-<v>.tgz et <dossier>/chart.json {"reference": "oci://<registre>/charts/hangar", "version": "<v>"}.
 # Helm : celui du PATH, sinon <racine>/.outils/bin/helm (version figée du lot Helm). Registre de la boucle locale :
 # --plain-http n'est pas utilisé (le registre de l'essai parle TLS) ; son certificat d'essai est passé par --ca-file.
@@ -35,7 +36,10 @@ fi
 if [[ -x "$DEPLOIEMENT/outils/publication-chart.sh" ]]; then
   garde_publication "$REGISTRE"
   opts=(); [[ -n "$CA" ]] && opts+=(--ca-file "$CA")
-  "$DEPLOIEMENT/outils/publication-chart.sh" "$version" --registre "oci://$REGISTRE/charts" --sortie "$SORTIE" "${opts[@]}"
+  # D-044 : le chart publié tire les images de la version par empreinte (images.json de l'étape « images »).
+  [[ -f "$SORTIE/images.json" ]] || echec "$SORTIE/images.json absent : l'étape « images » d'abord (D-044)"
+  "$DEPLOIEMENT/outils/publication-chart.sh" "$version" --registre "oci://$REGISTRE/charts" --sortie "$SORTIE" \
+    --images "$SORTIE/images.json" "${opts[@]}"
   printf '{"reference": "oci://%s/charts/hangar", "version": "%s"}\n' "${PUBLIC:-$REGISTRE}" "$version" > "$SORTIE/chart.json"
   ok "chart hangar $version (outils/publication-chart.sh)"
   exit 0

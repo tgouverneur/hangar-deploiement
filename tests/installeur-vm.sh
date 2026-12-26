@@ -2,7 +2,7 @@
 # Essai rapide, sans VM ni réseau, de l'installeur VM et du pipeline de publication (joué par outils/controler.sh deploiement).
 # L'essai complet sur une VM Debian vierge est tests/vm/ (vm.sh, versions-essai.sh ; OUTILS.md, [installeur-vm]).
 #   - shellcheck de vm/install.sh, publication/*.sh, tests/vm/*.sh (hors de la liste du contrôle ordinaire) ;
-#   - install.sh : aide et code 2, refus sans root (RG-INSTALLATION-013), choix de version, minimumFrom et refus
+#   - install.sh : aide et code 2, refus sans root (RG-INSTALLATION-013), choix de version, minimumFrom et refus, déjà à jour
 #     (RG-INSTALLATION-024, -025), image sans empreinte refusée (RG-INSTALLATION-031), demande de mise à jour falsifiée ;
 #   - fichier-versions.sh : ajout, refus d'une version déjà présente, fichier mal formé refusé ;
 #   - délai des mises à jour (--update-timeout, RG-INSTALLATION-042), renvois au guide de mise à jour (RG-INSTALLATION-041),
@@ -196,7 +196,22 @@ attendu "Docker posé : « Docker 28.0.1 was installed and is kept; Hangar was n
 attendu "action token connue (aide)" 0 "token +Show the setup token again" -- bash "$I" help
 attendu "version majeure de PostgreSQL lue" 0 "POSTGRES_MAJOR=18" -- resolve "" "1.2.0" ""
 attendu "saut au-dessus de minimumFrom refusé (RG-INSTALLATION-025)" 1 "^Update to 1\.1\.0 first\.$" -- resolve "1.0.0" "1.2.0" ""
-attendu "mise à jour vers la même version refusée" 1 "^Hangar 1\.1\.0 is already installed\.$" -- resolve "1.1.0" "1.1.0" ""
+# Déjà à jour (essai public 0.1.1) : pas un refus. Même version demandée, ou aucune demandée et rien de plus récent.
+attendu "même version demandée : déjà à jour, code 0" 0 "^UP_TO_DATE=1\.1\.0$" -- resolve "1.1.0" "1.1.0" ""
+attendu "sans --to, dernière version installée : déjà à jour, code 0" 0 "^UP_TO_DATE=1\.2\.0$" -- resolve "1.2.0" "" ""
+attendu "sans --to, installée plus récente que le fichier : déjà à jour, code 0" 0 "^UP_TO_DATE=1\.5\.0$" -- resolve "1.5.0" "" ""
+# update de bout en bout, l'hôte simulé : message neutre, code 0, rien de changé (ni téléchargement, ni sauvegarde).
+maj() { # <installée> [options…]
+  HANGAR_INSTALL_SOURCED=1 bash -c '. "$1"; VJ="$2"; A="$3"; shift 3
+    need_root() { :; }; open_log() { :; }; lock() { :; }; load_conf() { return 0; }; log() { :; }
+    installed_version() { echo "$A"; }; fetch_versions() { VERSIONS_JSON="$VJ"; }
+    pull_images() { echo "TOUCHE: pull"; return 1; }; backup_now() { echo "TOUCHE: backup"; return 1; }
+    DATA_DIR=/nonexistent; LOG_DIR=/nonexistent; parse_args update "$@"; apply_options; do_update' _ "$I" "$T/versions.json" "$@"
+}
+attendu "update déjà à jour : « Hangar 1.2.0 is already up to date. », code 0" 0 "^Hangar 1\.2\.0 is already up to date\.$" -- maj 1.2.0
+if maj 1.2.0 2>&1 | grep -qE "TOUCHE|Failed"; then faux "update déjà à jour : quelque chose a été fait ou refusé"; else bon "update déjà à jour : rien téléchargé, rien sauvegardé"; fi
+attendu "update --to la version installée : déjà à jour, code 0" 0 "^Hangar 1\.1\.0 is already up to date\.$" -- maj 1.1.0 --to 1.1.0
+attendu "update --to une version plus ancienne : refus, code 1" 1 "^Failed: Hangar 1\.0\.0 is older than the installed version \(1\.1\.0\)\.$" -- maj 1.1.0 --to 1.0.0
 attendu "retour vers une version plus ancienne refusé" 1 "older than the installed version" -- resolve "1.2.0" "1.1.0" ""
 attendu "version absente du fichier refusée (RG-INSTALLATION-030)" 1 "^Hangar 9\.9\.9 is not in the versions file\.$" -- resolve "1.0.0" "9.9.9" ""
 attendu "préversion jamais installée" 1 "is not in the versions file" -- resolve "" "1.3.0-rc.1" ""

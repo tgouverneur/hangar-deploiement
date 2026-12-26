@@ -10,12 +10,12 @@
 # Étapes :
 #   1. cluster (3 nœuds), contrôleur ingress-nginx (manifeste figé, empreinte contrôlée), PostgreSQL 17.5 et MinIO d'essai ;
 #   2. refus : valeurs avec un mot de passe en clair -> rien posé ;
-#   3. helm install --wait : 2 serveurs et 2 écrans prêts, notes, Ingress en HTTPS (certificat d'essai), helm test,
-#      santé et écrans par l'Ingress, jeton de setup au journal (une ligne par serveur, jamais affiché), aucun secret
-#      dans Helm ; assistant de setup mené par l'API (tests/setup-essai.py : jeton, chaque étape, fin, aucun compte
-#      par défaut) ;
-#   4. helm upgrade vers une autre étiquette d'image (toutes les répliques remplacées), mise à l'échelle activée
-#      (HorizontalPodAutoscaler), sous des lectures continues :
+#   3. helm install --wait, images par étiquette et empreinte (D-044) : 2 serveurs et 2 écrans prêts, notes, Ingress en
+#      HTTPS (certificat d'essai), helm test, santé et écrans par l'Ingress, jeton de setup au journal (une ligne par
+#      serveur, jamais affiché), aucun secret dans Helm ; assistant de setup mené par l'API (tests/setup-essai.py :
+#      jeton, chaque étape, fin, aucun compte par défaut) ;
+#   4. helm upgrade vers une autre étiquette d'image, sans empreinte (toutes les répliques remplacées), mise à l'échelle
+#      activée (HorizontalPodAutoscaler), sous des lectures continues :
 #      aucune lecture perdue ; Secret des clés inchangé ;
 #   5. helm upgrade vers une image absente : échec, Hangar sert toujours ; helm rollback ;
 #   6. helm uninstall : plus rien de Hangar, sauf le Secret des clés (gardé) ;
@@ -130,8 +130,18 @@ else
 fi
 controle "rien posé après le refus" test -z "$(kubectl -n "$NS" get deploy -l app.kubernetes.io/name=hangar -o name)"
 
-# 3. Installation (R-I-22).
-if ! helm install "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" --wait --timeout 15m > "$travail/install.txt" 2>&1; then
+# 3. Installation (R-I-22), images tirées par étiquette et empreinte comme le chart publié (D-044) : l'empreinte est celle
+#    sous laquelle les nœuds connaissent l'image chargée (containerd). Les étapes suivantes reviennent à l'étiquette seule
+#    (valeurs sans empreinte : le chart du dépôt).
+empreinte_noeud() { # <image> : empreinte de l'image chargée, vue par containerd sur un nœud
+  docker exec "$CLUSTER-worker" crictl inspecti -o json "$1" 2>/dev/null \
+    | python3 -I -c 'import json,sys; print(next((r.split("@",1)[1] for r in json.load(sys.stdin)["status"]["repoDigests"]), ""))' 2>/dev/null
+}
+DG_BACK="$(empreinte_noeud "essai.local/hangar/hangar-backend:$VERSION")"; DG_FRONT="$(empreinte_noeud "essai.local/hangar/hangar-frontend:$VERSION")"
+DG_RELAIS="$(empreinte_noeud "docker.io/library/$IMG_NGINX")"
+[[ "$DG_BACK$DG_FRONT$DG_RELAIS" =~ ^(sha256:[0-9a-f]{64}){3}$ ]] || echec "empreintes des images chargées introuvables sur les nœuds"
+EMPREINTES=(--set image.backend.digest="$DG_BACK" --set image.frontend.digest="$DG_FRONT" --set docker.relay.image="docker.io/library/$IMG_NGINX@$DG_RELAIS")
+if ! helm install "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" "${EMPREINTES[@]}" --wait --timeout 15m > "$travail/install.txt" 2>&1; then
   erreur "helm install --wait en échec"; tail -20 "$travail/install.txt" >&2
   kubectl -n "$NS" get pods -o wide >&2; kubectl -n "$NS" logs deploy/hangar-backend --tail=40 >&2 || true
   exit 1
@@ -140,6 +150,10 @@ ok "helm install : release déployée ($(duree))"
 pret() { kubectl -n "$NS" get deploy "$1" -o jsonpath='{.status.readyReplicas}'; }
 controle "2 serveurs prêts" test "$(pret hangar-backend)" = 2
 controle "2 écrans prêts" test "$(pret hangar-frontend)" = 2
+images_pods="$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$REL" -o jsonpath='{range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' | sort -u)"
+controle "images tirées par étiquette et empreinte (D-044) : $(tr '\n' ' ' <<<"$images_pods")" bash -c \
+  'grep -qxF "essai.local/hangar/hangar-backend:$2@$3" <<<"$1" && grep -qxF "essai.local/hangar/hangar-frontend:$2@$4" <<<"$1" && grep -qxF "docker.io/library/$6@$5" <<<"$1"' \
+  _ "$images_pods" "$VERSION" "$DG_BACK" "$DG_FRONT" "$DG_RELAIS" "$IMG_NGINX"
 noeuds="$(kubectl -n "$NS" get pods -l app.kubernetes.io/component=backend -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)"
 controle "serveurs répartis sur $noeuds nœuds (anti-affinité)" test "$noeuds" -ge 2
 pdb_min() { kubectl -n "$NS" get pdb "$1" -o jsonpath='{.spec.minAvailable}' 2>/dev/null; }
@@ -294,7 +308,8 @@ bilan_sonde() { # bilan_sonde <description>
   : > "$travail/sonde.txt"
 }
 
-# 4. Mise à jour vers une autre étiquette : toutes les répliques remplacées une à une (R-I-26, sans migration).
+# 4. Mise à jour vers une autre étiquette, sans empreinte (chart du dépôt) : toutes les répliques remplacées une à une
+#    (R-I-26, sans migration).
 : > "$travail/sonde.txt"; sonder & sondeur=$!
 avant="$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$REL" -o name | sort)"
 if helm upgrade "$REL" "$CHART" -n "$NS" "${VALEURS[@]}" --set image.backend.tag="$VERSION-essai2" \

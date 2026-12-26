@@ -127,6 +127,33 @@ if sortie="$(helm_ template essai "$CHART" --set database.host=db.example.org --
    && grep -qE "image: ghcr\.io/tgouverneur/hangar/hangar-(backend|frontend):0\.1\.0" <<<"$sortie"; then
   ok "registre par défaut : ghcr.io/tgouverneur/hangar"
 else erreur "registre par défaut : images ghcr.io/tgouverneur/hangar absentes du rendu"; r=1; fi
+# Empreintes des images (D-044). Chart du dépôt (développement, essais kind) : par étiquette seulement.
+dg() { printf 'sha256:%064d' "$1"; }
+helm_ template essai "$CHART" "${B[@]}" --set docker.enabled=true > "$rendu" || { erreur "rendu sans empreinte"; exit 1; }
+absent "chart du dépôt : aucune empreinte (images tirées par étiquette)" "image: .*@sha256:"
+attendu "chart du dépôt : relais nginx par étiquette" "image: nginx:1\.28\.0\$"
+helm_ template essai "$CHART" "${B[@]}" --set image.backend.digest="$(dg 1)" --set docker.enabled=true \
+  --set docker.relay.image="docker.io/library/nginx:1.28.0@$(dg 3)" > "$rendu" || { erreur "rendu avec empreinte"; exit 1; }
+attendu "empreinte donnée : <registre>/hangar-backend:<version>@<empreinte>" "image: registry\.example\.org/hangar/hangar-backend:0\.1\.0@$(dg 1)\$"
+attendu "empreinte du serveur seulement : écrans par étiquette" "image: registry\.example\.org/hangar/hangar-frontend:0\.1\.0\$"
+attendu "relais : référence donnée telle quelle" "image: docker\.io/library/nginx:1\.28\.0@$(dg 3)\$"
+helm_ template essai "$CHART" "${B[@]}" --set image.backend.digest="$(dg 1)" --set image.backend.tag=2.0.0 > "$rendu" \
+  || { erreur "rendu étiquette et empreinte données"; exit 1; }
+attendu "étiquette et empreinte données par l'exploitant : gardées toutes deux" "hangar-backend:2\.0\.0@$(dg 1)\$"
+refuse "empreinte mal formée (schéma)" "image.backend.digest" "${B[@]}" --set image.backend.digest=sha256:abc
+# Chart publié (empreintes posées par outils/publication-chart.sh --images) : une autre étiquette laisse de côté l'empreinte
+# publiée, qui n'est pas la sienne.
+publie="$(mktemp -d "$HANGAR_RACINE/.chart-publie-XXXXXX")"; cp -r "$CHART" "$publie/hangar"
+sed -i "s/^annotations:\$/annotations:\n  hangar\/backend-digest: \"$(dg 1)\"/" "$publie/hangar/Chart.yaml"
+helm_ template essai "$publie/hangar" "${B[@]}" --set image.backend.digest="$(dg 1)" > "$rendu" || { erreur "rendu publié"; exit 1; }
+attendu "chart publié : empreinte publiée sur l'étiquette de la version" "hangar-backend:0\.1\.0@$(dg 1)\$"
+helm_ template essai "$publie/hangar" "${B[@]}" --set image.backend.digest="$(dg 1)" --set image.backend.tag=0.1.9 > "$rendu" \
+  || { erreur "rendu publié, autre étiquette"; exit 1; }
+attendu "chart publié, autre étiquette : tirée par étiquette, empreinte publiée laissée de côté" "hangar-backend:0\.1\.9\$"
+helm_ template essai "$publie/hangar" "${B[@]}" --set image.backend.digest= > "$rendu" || { erreur "rendu publié, empreinte vidée"; exit 1; }
+attendu "chart publié, empreinte vidée : tirée par étiquette" "hangar-backend:0\.1\.0\$"
+rm -rf "$publie"
+
 # Un seul serveur sur un volume ReadWriteOnce : permis.
 if helm_ template essai "$CHART" "${B[@]}" --set storage.type=file --set storage.file.accessMode=ReadWriteOnce \
      --set backend.replicas=1 >/dev/null 2>&1; then ok "une réplique sur ReadWriteOnce : acceptée"

@@ -40,9 +40,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default (printf "%s-files" (include "hangar.fullname" .)) .Values.storage.file.existingClaim -}}
 {{- end -}}
 
+{{/*
+Image of a role: <registry>/<repository>:<tag>, followed by @<digest> when image.<role>.digest is set. The published
+chart sets the digest of the image published with it, and records it in its annotation hangar/<role>-digest: when the
+tag is changed to another version, that digest belongs to the published version, not to the tag asked for, and is left
+out (the image is pulled by its tag). A digest set by the user is always kept.
+*/}}
 {{- define "hangar.image" -}}
 {{- $img := index .root.Values.image .role -}}
-{{- printf "%s/%s:%s" (trimSuffix "/" .root.Values.image.registry) $img.repository (default .root.Chart.AppVersion $img.tag) -}}
+{{- $tag := default .root.Chart.AppVersion $img.tag -}}
+{{- $digest := default "" $img.digest -}}
+{{- $published := index (default dict .root.Chart.Annotations) (printf "hangar/%s-digest" .role) | default "" -}}
+{{- if and $digest (ne $tag .root.Chart.AppVersion) (eq $digest $published) -}}
+{{- $digest = "" -}}
+{{- end -}}
+{{- printf "%s/%s:%s" (trimSuffix "/" .root.Values.image.registry) $img.repository $tag -}}
+{{- if $digest -}}@{{ $digest }}{{- end -}}
 {{- end -}}
 
 {{/* Docker port range "first-last" -> list [first, last]. */}}

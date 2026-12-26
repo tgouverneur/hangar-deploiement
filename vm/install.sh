@@ -336,7 +336,8 @@ PY
 }
 
 # Choisit la version visée et contrôle minimumFrom. Écrit, en lignes clé=valeur :
-# VERSION, POSTGRES_MAJOR, IMG_<NOM>, INSTALLER_URL, INSTALLER_SHA256 ; ou un refus sur la sortie d'erreur (code 1).
+# VERSION, POSTGRES_MAJOR, IMG_<NOM>, INSTALLER_URL, INSTALLER_SHA256 ; ou UP_TO_DATE=<installée> seul (déjà à jour) ;
+# ou un refus sur la sortie d'erreur (code 1).
 resolve_release() { # <installée ou vide> <visée ou vide> <registre de remplacement ou vide>
   python3 -I - "$VERSIONS_JSON" "$1" "$2" "$3" <<'PY'
 import json, re, sys
@@ -352,12 +353,15 @@ def fail(msg):
 if not rel:
     fail("The versions file lists no stable version.")
 target = wanted or max(rel, key=key)
+if installed and (target == installed or (not wanted and key(target) < key(installed))):
+    # Déjà à jour : la version demandée est l'installée, ou aucune version n'est demandée et le fichier n'en a pas de plus
+    # récente. Pas un refus : update le dit et s'arrête sans rien changer (code 0).
+    print(f"UP_TO_DATE={installed}"); sys.exit(0)
 if target not in rel:
     fail(f"Hangar {target} is not in the versions file.")
 if installed:
-    if key(target) <= key(installed):
-        fail(f"Hangar {installed} is already installed." if target == installed
-             else f"Hangar {target} is older than the installed version ({installed}).")
+    if key(target) < key(installed):
+        fail(f"Hangar {target} is older than the installed version ({installed}).")
     mf = rel[target].get("minimumFrom")
     if isinstance(mf, str) and V.match(mf) and key(mf) > key(installed):
         # la version intermédiaire la plus haute qui accepte la version installée
@@ -397,9 +401,10 @@ PY
 read_release() {
   local line
   REL_VERSION="" REL_POSTGRES_MAJOR="" REL_IMG_BACKEND="" REL_IMG_FRONTEND="" REL_IMG_POSTGRES="" REL_IMG_PROXY=""
-  REL_INSTALLER_URL="" REL_INSTALLER_SHA256=""
+  REL_INSTALLER_URL="" REL_INSTALLER_SHA256="" REL_UP_TO_DATE=""
   while IFS= read -r line; do
     case "$line" in
+      UP_TO_DATE=*) REL_UP_TO_DATE=${line#*=} ;;
       VERSION=*) REL_VERSION=${line#*=} ;; POSTGRES_MAJOR=*) REL_POSTGRES_MAJOR=${line#*=} ;;
       IMG_BACKEND=*) REL_IMG_BACKEND=${line#*=} ;; IMG_FRONTEND=*) REL_IMG_FRONTEND=${line#*=} ;;
       IMG_POSTGRES=*) REL_IMG_POSTGRES=${line#*=} ;; IMG_PROXY=*) REL_IMG_PROXY=${line#*=} ;;
@@ -1211,6 +1216,13 @@ do_update() {
   local out
   out=$(resolve_release "$a" "$OPT_TO" "$REGISTRY_" 2>&1) || refuse_update "$out"
   read_release "$out"
+  if [[ -n $REL_UP_TO_DATE ]]; then
+    # Pas un échec : rien à faire, rien n'est changé. Une demande venue de Hangar reçoit la réponse dans status.json.
+    STATUS_TO=${OPT_TO:-$a}
+    if [[ -n $OPT_REQ_ID ]]; then write_status rolled-back "Hangar $a is already up to date." 2>/dev/null || true; fi
+    say "Hangar $a is already up to date."
+    exit 0
+  fi
   local b=$REL_VERSION; STATUS_TO=$b
   local cur_major; cur_major=$(sed -n 's/^POSTGRES_MAJOR=//p' "$OPT/current/images.env")
   if [[ -n $cur_major && -n $REL_POSTGRES_MAJOR && $cur_major != "$REL_POSTGRES_MAJOR" ]]; then
