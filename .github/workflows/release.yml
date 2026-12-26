@@ -45,6 +45,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: hangar-deploiement
+          fetch-depth: 0
+
+      - name: New commit since the previous release
+        working-directory: hangar-deploiement
+        run: |
+          # GitHub Pages names a deployment after the commit of this repository: a release on the same commit as the
+          # previous one is reported deployed while the site keeps the old content (seen with 0.1.3).
+          git fetch -q --tags origin
+          for t in $(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname); do
+            [[ "$t" == "$GITHUB_REF_NAME" ]] && continue
+            if [[ "$(git rev-list -n1 "$t")" == "$GITHUB_SHA" ]]; then
+              echo "::error::$GITHUB_REF_NAME is on the same hangar-deploiement commit as $t: GitHub Pages would not publish the new site. Commit to hangar-deploiement before tagging." >&2
+              exit 1
+            fi
+          done
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/hangar-backend
